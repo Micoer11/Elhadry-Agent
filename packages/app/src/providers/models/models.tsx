@@ -114,6 +114,10 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
 
     if (state === "show") return true
 
+    // The bundled free provider stays listed until the user hides a model, so newly discovered
+    // free models appear without another explicit choice.
+    if (model.providerID === "elhadry-free") return true
+
     if (latestSet().has(key)) return true
 
     // Models without a parseable release date stay visible.

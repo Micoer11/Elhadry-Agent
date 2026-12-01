@@ -39,6 +39,7 @@ export function ShellSidebar(props: { onNewSession: () => void; footer?: JSX.Ele
   const tabs = useTabs()
   const navigate = useNavigate()
   const [state, setState] = persisted(Persist.window("sidebar-projects"), SidebarState, { expanded: {} })
+  const [search, setSearch] = createSignal("")
 
   const servers = createMemo(() => global.servers.list())
 
@@ -161,6 +162,31 @@ export function ShellSidebar(props: { onNewSession: () => void; footer?: JSX.Ele
         <span class="truncate">{language.t("sidebar.connections")}</span>
       </button>
 
+      <div class="flex h-8 shrink-0 items-center gap-2 rounded-[10px] border border-v2-border-border-muted px-2.5 text-v2-text-text-faint transition-colors focus-within:border-v2-border-border-base">
+        <Icon name="magnifying-glass" size="small" class="shrink-0" />
+        <input
+          value={search()}
+          class="h-full min-w-0 flex-1 border-0 bg-transparent text-[13px] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
+          placeholder={language.t("home.sessions.search.placeholder")}
+          aria-label={language.t("home.sessions.search.placeholder")}
+          spellcheck={false}
+          autocorrect="off"
+          autocomplete="off"
+          autocapitalize="off"
+          onInput={(event) => setSearch(event.currentTarget.value)}
+        />
+        <Show when={search()}>
+          <button
+            type="button"
+            class="flex size-5 shrink-0 items-center justify-center rounded-sm bg-transparent text-v2-icon-icon-faint transition-colors hover:text-v2-icon-icon-base focus-visible:outline-none"
+            onClick={() => setSearch("")}
+            aria-label={language.t("common.clear")}
+          >
+            <Icon name="circle-xmark" size="small" />
+          </button>
+        </Show>
+      </div>
+
       <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
         <div class="flex items-center justify-between gap-2 px-2 pb-1 pt-2">
           <span class="text-[11px] font-medium tracking-wide text-v2-text-text-faint">
@@ -173,7 +199,13 @@ export function ShellSidebar(props: { onNewSession: () => void; footer?: JSX.Ele
         >
           <For each={servers()}>
             {(conn) => (
-              <SidebarServer conn={conn} expanded={expanded} onToggle={toggle} onNewSession={props.onNewSession} />
+              <SidebarServer
+                conn={conn}
+                expanded={expanded}
+                onToggle={toggle}
+                onNewSession={props.onNewSession}
+                search={search()}
+              />
             )}
           </For>
         </Show>
@@ -201,6 +233,7 @@ function SidebarServer(props: {
   expanded: (key: string) => boolean
   onToggle: (key: string) => void
   onNewSession: () => void
+  search: string
 }) {
   const global = useGlobal()
   const layout = useLayout()
@@ -276,6 +309,22 @@ function SidebarServer(props: {
     return rows.toSorted(
       (a, b) => (b.sessions[0]?.session.time.updated ?? 0) - (a.sessions[0]?.session.time.updated ?? 0),
     )
+  })
+
+  const query = () => props.search.trim().toLowerCase()
+
+  // Search narrows session rows only: projects without a match disappear, project names stay untouched.
+  const filtered = createMemo(() => {
+    const value = query()
+
+    if (!value) return groups()
+
+    return groups()
+      .map((group) => ({
+        ...group,
+        sessions: group.sessions.filter((record) => sessionLabel(record.session).toLowerCase().includes(value)),
+      }))
+      .filter((group) => group.sessions.length > 0)
   })
 
   const active = (session: SessionInfo) => {
@@ -362,8 +411,10 @@ function SidebarServer(props: {
     const minutes = Math.floor((Date.now() - updated) / 60_000)
 
     if (minutes < 1) return language.t("common.time.justNow")
+
     if (minutes < 60) return `${minutes}m`
     const hours = Math.floor(minutes / 60)
+
     if (hours < 24) return `${hours}h`
 
     return `${Math.floor(hours / 24)}d`
@@ -373,6 +424,7 @@ function SidebarServer(props: {
     if (renamingSession() !== session.id) return
     const title = sessionDraft().trim()
     setRenamingSession(undefined)
+
     if (!title || title === sessionLabel(session)) return
     const current = ctx()
     current.data.session.remember({ ...session, title })
@@ -398,7 +450,7 @@ function SidebarServer(props: {
 
   return (
     <div class="flex flex-col gap-0.5">
-      <For each={groups()}>
+      <For each={filtered()}>
         {(group) => (
           <div data-slot="sidebar-project">
             <div class="group/project relative flex items-center">
@@ -408,14 +460,14 @@ function SidebarServer(props: {
                   <button
                     type="button"
                     data-action="sidebar-project-toggle"
-                    data-open={props.expanded(group.key)}
+                    data-open={props.expanded(group.key) || !!query()}
                     class="group flex h-8 w-full items-center gap-1.5 rounded-[10px] px-2 text-[13px] text-v2-text-text-contrast transition-colors hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
                     onClick={() => props.onToggle(group.key)}
-                    aria-expanded={props.expanded(group.key)}
+                    aria-expanded={props.expanded(group.key) || !!query()}
                   >
                     <Icon
                       name={
-                        props.expanded(group.key)
+                        props.expanded(group.key) || !!query()
                           ? "chevron-down"
                           : language.direction() === "rtl"
                             ? "chevron-left"
@@ -445,6 +497,7 @@ function SidebarServer(props: {
                     onKeyDown={(event) => {
                       if (event.key !== "Enter" && event.key !== "Escape") return
                       event.stopPropagation()
+
                       if (event.key === "Enter") saveRename(group)
                       else setRenaming(undefined)
                     }}
@@ -486,9 +539,11 @@ function SidebarServer(props: {
                           onSelect={() => {
                             const current = ctx()
                             const sessionIDs = group.sessions.map((record) => record.session.id)
+
                             for (const record of group.sessions) {
                               if (isOpen(record.session)) closeSession(record.session)
                             }
+
                             queryClient.setQueryData<SessionInfo[]>(
                               ["home-sessions", props.conn],
                               (list) => list?.filter((item) => !sessionIDs.includes(item.id)),
@@ -515,7 +570,7 @@ function SidebarServer(props: {
                 </Menu>
               </div>
             </div>
-            <Show when={props.expanded(group.key)}>
+            <Show when={props.expanded(group.key) || !!query()}>
               <div class="flex flex-col gap-0.5 py-0.5">
                 <Show
                   when={group.sessions.length > 0}
@@ -536,7 +591,7 @@ function SidebarServer(props: {
                               data-action="sidebar-project-session"
                               data-active={active(record.session)}
                               title={sessionLabel(record.session)}
-                              class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] ps-9 pe-2 text-[13px] text-v2-text-text-muted transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base data-[active=true]:bg-v2-overlay-simple-overlay-pressed data-[active=true]:text-v2-text-text-contrast focus-visible:outline-none"
+                              class="flex h-8 min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-[10px] ps-9 pe-12 text-[13px] text-v2-text-text-muted transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base data-[active=true]:bg-v2-overlay-simple-overlay-pressed data-[active=true]:text-v2-text-text-contrast focus-visible:outline-none"
                               onClick={() => openSession(record.project, record.session)}
                             >
                               <Show when={pins[record.session.id]}>
@@ -548,7 +603,7 @@ function SidebarServer(props: {
                             </button>
                           }
                         >
-                          <div class="flex h-8 min-w-0 flex-1 items-center rounded-[10px] bg-v2-overlay-simple-overlay-hover ps-9 pe-2">
+                          <div class="flex h-8 min-w-0 flex-1 items-center rounded-[10px] bg-v2-overlay-simple-overlay-hover ps-9 pe-12">
                             <input
                               value={sessionDraft()}
                               class="min-w-0 flex-1 rounded-[6px] bg-v2-background-bg-layer-03 px-1.5 text-[13px] text-v2-text-text-contrast outline-none"
@@ -558,6 +613,7 @@ function SidebarServer(props: {
                               onKeyDown={(event) => {
                                 if (event.key !== "Enter" && event.key !== "Escape") return
                                 event.stopPropagation()
+
                                 if (event.key === "Enter") saveSessionRename(record.session)
                                 else setRenamingSession(undefined)
                               }}
@@ -617,7 +673,9 @@ function SidebarServer(props: {
                                     onSelect={() => {
                                       const current = ctx()
                                       const id = record.session.id
+
                                       if (isOpen(record.session)) closeSession(record.session)
+
                                       queryClient.setQueryData<SessionInfo[]>(
                                         ["home-sessions", props.conn],
                                         (list) => list?.filter((item) => item.id !== id),
@@ -652,6 +710,11 @@ function SidebarServer(props: {
           </div>
         )}
       </For>
+      <Show when={query() && groups().some((group) => group.sessions.length > 0) && filtered().length === 0}>
+        <p class="px-2 py-1 text-[12px] text-v2-text-text-faint">
+          {language.t("home.sessions.search.noResults", { query: props.search.trim() })}
+        </p>
+      </Show>
     </div>
   )
 }

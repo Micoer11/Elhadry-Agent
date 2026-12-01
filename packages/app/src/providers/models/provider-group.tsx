@@ -2,6 +2,7 @@ import { Badge } from "@elhadry/ui/badge"
 import { Icon } from "@elhadry/ui/icon"
 import { IconButton } from "@elhadry/ui/icon-button"
 import { iconNames, type IconName } from "@elhadry/ui/icons/provider"
+import { Mark } from "@elhadry/ui/logo"
 import { Menu } from "@elhadry/ui/menu"
 import { ProviderIcon } from "@elhadry/ui/provider-icon"
 import type { JSX } from "solid-js"
@@ -36,6 +37,15 @@ export function ProviderModelIcon(props: { provider: ModelProvider; class?: stri
 
   return (
     <Switch>
+      <Match when={props.provider.id === "elhadry-free"}>
+        <span
+          class="contents"
+          style={{ "--icon-strong-base": "var(--v2-icon-icon-muted)" }}
+          aria-hidden="true"
+        >
+          <Mark class={`size-4 ${props.class ?? ""}`} />
+        </span>
+      </Match>
       <Match when={props.provider.id === "opencode"}>
         <OpenCodeLogo class={`size-4 ${props.class ?? ""}`} />
       </Match>

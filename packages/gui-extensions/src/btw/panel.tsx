@@ -104,7 +104,7 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
       </ScrollView>
 
       <div class="shrink-0 border-t border-v2-border-border-base p-3">
-        <div class="flex items-end gap-2 rounded-lg bg-v2-background-bg-layer-01 px-2 py-1.5 shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)] focus-within:shadow-[inset_0_0_0_1px_var(--v2-border-border-focus)]">
+        <div class="flex items-end gap-2 rounded-lg bg-v2-background-bg-layer-01 px-2 py-1.5 shadow-[inset_0_0_0_0.5px_var(--v2-border-border-muted)] transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1px_var(--v2-border-border-base)]">
           <textarea
             class="max-h-40 min-h-6 flex-1 resize-none border-0 bg-transparent px-1 py-1 text-13-regular leading-text-compact text-text-strong outline-none placeholder:text-text-faint"
             rows={1}
@@ -120,7 +120,7 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
           />
           <IconButton
             variant="submit"
-            class="size-8 shrink-0 rounded-full p-0"
+            class="size-8 shrink-0 rounded-full p-0 shadow-[var(--v2-elevation-button-contrast),inset_0_0_0_0.5px_rgba(255,255,255,0.28)] focus:outline-none focus-visible:outline-none"
             icon={<Icon name="arrow-up-line" />}
             aria-label={ctx.t("composer.send")}
             disabled={!draft().trim() || pending()}

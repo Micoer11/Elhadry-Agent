@@ -186,8 +186,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     }
 
     const defaultModel = () => {
-      for (const provider of providers.connected()) {
-        const first = Object.values(provider.models)[0]
+      // A fresh profile starts on the bundled free provider before any other connected provider.
+      const connected = providers.connected()
+
+      const ordered = [
+        ...connected.filter((provider) => provider.id === "elhadry-free"),
+        ...connected.filter((provider) => provider.id !== "elhadry-free"),
+      ]
+
+      for (const provider of ordered) {
+        const first = Object.values(provider.models).find((model) =>
+          models.visible({ providerID: provider.id, modelID: model.id }),
+        )
 
         if (!first) continue
         const model = { providerID: provider.id, modelID: first.id }
