@@ -241,7 +241,6 @@ export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.menu.go": "Go",
   "desktop.menu.window": "Window",
   "desktop.menu.help": "Help",
-  "desktop.menu.installCli": "Install CLI…",
   "desktop.menu.settings": "Settings",
   "desktop.menu.reloadWebview": "Reload Webview",
   "desktop.menu.restart": "Restart",
@@ -280,11 +279,6 @@ export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.menu.reportBug": "Report a Bug",
   "desktop.menu.ariaLabel": "Elhadry Agent menu",
 
-  "desktop.cli.installed.title": "CLI Installed",
-  "desktop.cli.installed.message": "CLI installed to {{path}}\n\nRestart your terminal to use the 'elhadry' command.",
-  "desktop.cli.failed.title": "Installation Failed",
-  "desktop.cli.failed.message": "Failed to install CLI: {{error}}",
-
   "desktop.recovery.action.relaunch": "Relaunch",
   "desktop.recovery.action.exportLogs": "Export Logs",
   "desktop.recovery.action.keepWaiting": "Keep Waiting",
@@ -314,6 +308,7 @@ export type DesktopNativeMessages = Record<DesktopNativeKey, string>
 
 export type DesktopNativeBundle = { locale: DesktopNativeLocale; messages: DesktopNativeMessages }
 
+// SAFETY: DESKTOP_NATIVE_ENGLISH owns exactly these keys, so Object.keys returns only DesktopNativeKey values.
 export const DESKTOP_NATIVE_KEYS = Object.keys(DESKTOP_NATIVE_ENGLISH) as DesktopNativeKey[]
 
 export const DESKTOP_NATIVE_MAX_PAYLOAD_BYTES = 64 * 1024
@@ -324,10 +319,13 @@ export function createDesktopNativeBundle(
 ): DesktopNativeBundle {
   return {
     locale,
+    // SAFETY: the map visits every DesktopNativeKey and translate returns a string for each.
     messages: Object.fromEntries(DESKTOP_NATIVE_KEYS.map((key) => [key, translate(key)])) as DesktopNativeMessages,
   }
 }
 
+// SAFETY: this is the IPC boundary parser for an untrusted renderer payload; it validates the shape before narrowing.
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type -- see SAFETY above */
 export function parseDesktopNativeBundle(value: unknown): DesktopNativeBundle | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
 
@@ -337,11 +335,13 @@ export function parseDesktopNativeBundle(value: unknown): DesktopNativeBundle | 
     return undefined
   }
 
+  // SAFETY: the object check above guarantees a non-array object; unread fields stay unknown until validated.
   const bundle = value as { locale?: unknown; messages?: unknown }
 
   if (!DESKTOP_NATIVE_LOCALES.some((locale) => locale === bundle.locale)) return undefined
 
   if (!bundle.messages || typeof bundle.messages !== "object" || Array.isArray(bundle.messages)) return undefined
+  // SAFETY: the object check above guarantees a non-array object; each value is checked to be a string below.
   const messages = bundle.messages as Record<string, unknown>
   const keys = Object.keys(messages)
 
@@ -351,8 +351,10 @@ export function parseDesktopNativeBundle(value: unknown): DesktopNativeBundle | 
 
   if (!keys.every((key) => key in DESKTOP_NATIVE_ENGLISH)) return undefined
 
+  // SAFETY: the locale, message count, message keys and string values all matched the contract above.
   return bundle as DesktopNativeBundle
 }
+/* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 
 export function formatDesktopNativeMessage(message: string, params?: Record<string, string | number>) {
   if (!params) return message

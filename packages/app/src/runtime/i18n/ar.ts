@@ -778,12 +778,6 @@ export const dict = {
   "settings.general.row.terminalPlacement.description": "اختر مكان فتح المحطة الطرفية في الجلسات",
   "settings.general.row.terminalPlacement.side": "الجانب",
   "settings.general.row.terminalPlacement.bottom": "الأسفل",
-  "desktop.menu.installCli": "تثبيت CLI...",
-  "desktop.cli.installed.title": "تم تثبيت CLI",
-  "desktop.cli.installed.message":
-    "تم تثبيت CLI في \u2068{{path}}\u2069\n\nأعد تشغيل المحطة الطرفية لاستخدام الأمر 'elhadry'.",
-  "desktop.cli.failed.title": "فشل التثبيت",
-  "desktop.cli.failed.message": "فشل تثبيت CLI: \u2068{{error}}\u2069",
   "dialog.server.menu.hide": "إخفاء من قائمة المشاريع",
   "dialog.server.menu.show": "إظهار في قائمة المشاريع",
   "session.queue.count.zero": "{{count}} عناصر في قائمة الانتظار",

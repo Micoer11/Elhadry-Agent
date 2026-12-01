@@ -17,7 +17,6 @@ import { nativeT } from "./translations"
 
 type Deps = {
   trigger: (id: string) => void
-  installCli: () => void
   createWindow: () => void
   openExternal: (url: string) => void
   relaunch: () => void
@@ -92,8 +91,7 @@ function nativeMenu(menu: DesktopMenu, extra: readonly MenubarEntry[], deps: Dep
     extra,
   )
 
-  return {
-    ...(menu.role ? { role: nativeRole(menu.role) } : {}),
+  const result: MenuItemConstructorOptions = {
     label: nativeT(menu.labelKey),
     submenu: items.map((item) => {
       const entry = item.entry
@@ -104,6 +102,10 @@ function nativeMenu(menu: DesktopMenu, extra: readonly MenubarEntry[], deps: Dep
       return nativeItem(entry, deps)
     }),
   }
+
+  if (menu.role) result.role = nativeRole(menu.role)
+
+  return result
 }
 
 function nativeItem(entry: DesktopMenuEntry, deps: Deps): MenuItemConstructorOptions {
@@ -125,7 +127,6 @@ function nativeItem(entry: DesktopMenuEntry, deps: Deps): MenuItemConstructorOpt
     const action = entry.action
     item.click = () =>
       runDesktopMenuAction(BrowserWindow.getFocusedWindow(), action, {
-        installCli: deps.installCli,
         createWindow: deps.createWindow,
         relaunch: deps.relaunch,
       })
@@ -140,5 +141,6 @@ function nativeItem(entry: DesktopMenuEntry, deps: Deps): MenuItemConstructorOpt
 }
 
 function nativeRole(role: DesktopMenuRole) {
+  // SAFETY: every DesktopMenuRole member is one of Electron's menu role names.
   return role as NonNullable<MenuItemConstructorOptions["role"]>
 }

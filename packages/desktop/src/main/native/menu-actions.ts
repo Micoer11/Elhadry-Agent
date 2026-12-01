@@ -3,7 +3,6 @@ import type { DesktopMenuAction } from "@elhadry/app/desktop-menu"
 import { setZoomFactor } from "../windows"
 
 export type DesktopMenuActionHandlers = Partial<{
-  installCli: () => void
   createWindow: () => void
   relaunch: () => void
 }>
@@ -14,10 +13,6 @@ export function runDesktopMenuAction(
   handlers: DesktopMenuActionHandlers = {},
 ) {
   switch (action) {
-    case "app.installCli":
-      handlers.installCli?.()
-
-      return
     case "app.relaunch":
       handlers.relaunch?.()
 
