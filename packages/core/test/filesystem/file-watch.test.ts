@@ -81,6 +81,29 @@ describe("FileWatch", () => {
     }),
   )
 
+  it.effect("publishes add, change, and unlink for a directory watch", () =>
+    Effect.gen(function* () {
+      const fileWatch = yield* FileWatch.Service
+      const test = yield* Watcher.Test
+      const bus = yield* Bus.Service
+      const directory = path.join(location.directory, "src")
+      const target = path.join(directory, "a.ts")
+      const events = yield* bus
+        .subscribe(FileSystem.Event.Changed)
+        .pipe(Stream.take(3), Stream.runCollect, Effect.forkScoped({ startImmediately: true }))
+      yield* fileWatch.watch({ location, file: directory, type: "directory" })
+      yield* test.emit({ path: target, type: "create" })
+      yield* test.emit({ path: target, type: "update" })
+      yield* test.emit({ path: target, type: "delete" })
+      const received = yield* Fiber.join(events)
+      expect(received.map((event) => ({ directory: event.location?.directory, ...event.data }))).toEqual([
+        { directory: location.directory, file: target, event: "add" },
+        { directory: location.directory, file: target, event: "change" },
+        { directory: location.directory, file: target, event: "unlink" },
+      ])
+    }),
+  )
+
   it.effect("publishes filesystem.changed on the watch's location", () =>
     Effect.gen(function* () {
       const fileWatch = yield* FileWatch.Service

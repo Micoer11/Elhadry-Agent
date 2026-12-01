@@ -1040,6 +1040,7 @@ export type ProviderSettings = {
   cache?: ProviderCache
   transport?: ProviderTransport
   encoding?: ProviderEncoding
+  discovery?: "always"
 } & { [x: string]: any }
 
 export type ModelSettings = { compaction?: ProviderCompaction; cache?: ProviderCache; encoding?: ProviderEncoding } & {
@@ -1054,6 +1055,7 @@ export type ConfigProviderSettings = {
   cache?: ProviderCache
   transport?: ProviderTransport
   encoding?: ProviderEncoding
+  discovery?: "always"
 } & { [x: string]: JsonValue | null }
 
 export type ConfigModelSettings = {
@@ -4334,6 +4336,7 @@ export type ExperimentalFileWriteOutput = { location: LocationPublicRef; data: F
 export type ExperimentalFileWatchInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly path: string
+  readonly type?: "file" | "directory" | undefined
 }
 
 export type ExperimentalFileWatchOutput = void
@@ -4341,6 +4344,7 @@ export type ExperimentalFileWatchOutput = void
 export type ExperimentalFileUnwatchInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly path: string
+  readonly type?: "file" | "directory" | undefined
 }
 
 export type ExperimentalFileUnwatchOutput = void
@@ -5001,6 +5005,7 @@ export type ExperimentalConfigUpdateInput = {
             readonly cache?: { readonly ttl?: `${number}${"ms" | "s" | "m" | "h" | "d"}` }
             readonly transport?: "http" | "websocket"
             readonly encoding?: "zstd" | "gzip" | "none"
+            readonly discovery?: "always"
           } & { readonly [x: string]: JsonValue | null }
           readonly models?: {
             readonly [x: string]: {

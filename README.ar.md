@@ -23,14 +23,12 @@
 | ------------------------------ | ---------------------------------- |
 | مثبّت ويندوز                   | `elhadry-desktop-windows-x64.exe`  |
 | نسخة محمولة بدون تثبيت         | `elhadry-desktop-windows-x64.zip`  |
-| أداة سطر الأوامر (CLI)         | `elhadry-cli-windows-x64.exe`      |
 | معلومات التحديث                | `version.json`                     |
 
 هذه الروابط تشير دائماً إلى أحدث إصدار:
 
 - المثبّت: `https://github.com/Micoer11/Elhadry-Agent/releases/latest/download/elhadry-desktop-windows-x64.exe`
 - المحمول: `https://github.com/Micoer11/Elhadry-Agent/releases/latest/download/elhadry-desktop-windows-x64.zip`
-- سطر الأوامر: `https://github.com/Micoer11/Elhadry-Agent/releases/latest/download/elhadry-cli-windows-x64.exe`
 
 ### أول تشغيل على ويندوز
 
@@ -40,22 +38,6 @@
 2. اضغط **Run anyway** (تشغيل على أي حال).
 
 النسخة المحمولة تحتاج فقط إلى فك الضغط ثم تشغيل `Elhadry Agent.exe`.
-
-## أداة سطر الأوامر
-
-افتح PowerShell ونزّل الأداة:
-
-```powershell
-curl.exe -L -o "$env:LOCALAPPDATA\elhadry.exe" https://github.com/Micoer11/Elhadry-Agent/releases/latest/download/elhadry-cli-windows-x64.exe
-& "$env:LOCALAPPDATA\elhadry.exe" --version
-```
-
-ثم شغّلها داخل مجلد المشروع الذي تريد العمل عليه:
-
-```powershell
-cd C:\path\to\your\project
-& "$env:LOCALAPPDATA\elhadry.exe"
-```
 
 ## التحديثات
 

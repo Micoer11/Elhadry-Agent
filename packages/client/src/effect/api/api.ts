@@ -2089,6 +2089,7 @@ export interface FileApi<E = never> {
 export type ExperimentalFileWatchInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly path: string
+  readonly type?: "file" | "directory" | undefined
 }
 export type ExperimentalFileWatchOutput = void
 export type ExperimentalFileWatchOperation<E = never> = (
@@ -2098,6 +2099,7 @@ export type ExperimentalFileWatchOperation<E = never> = (
 export type ExperimentalFileUnwatchInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly path: string
+  readonly type?: "file" | "directory" | undefined
 }
 export type ExperimentalFileUnwatchOutput = void
 export type ExperimentalFileUnwatchOperation<E = never> = (

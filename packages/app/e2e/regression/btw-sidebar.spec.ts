@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test"
-import { sessionHref } from "../utils/app"
 import { openSession } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 
@@ -11,6 +10,7 @@ test("keeps separate one-shot /btw answers and restores them after reload", asyn
 
   const { editor } = await openSession(page, {
     name: "BtwQuestions",
+    seed: { locale: "en" },
     onPrompt: (input) => prompts.push(input),
     generate: (input) => {
       generations.push(input)
@@ -27,8 +27,8 @@ test("keeps separate one-shot /btw answers and restores them after reload", asyn
   await editor.fill("/btw first question")
   await editor.press("Enter")
   await expect(panel.getByText("First answer", { exact: true })).toBeVisible()
-  await expect(panel.getByRole("textbox")).toHaveCount(0)
-  await expect(panel.getByRole("button", { name: "Send", exact: true })).toHaveCount(0)
+  await expect(panel.getByRole("textbox", { name: "Ask another question…" })).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Send", exact: true })).toBeVisible()
   await panel.getByText("End of first answer", { exact: true }).scrollIntoViewIfNeeded()
   await expect(panel.getByText("End of first answer", { exact: true })).toBeInViewport()
   await editor.fill("/btw second question")
@@ -50,7 +50,7 @@ test("keeps separate one-shot /btw answers and restores them after reload", asyn
   await first.click()
   await expect(panel.getByText("First answer", { exact: true })).toBeVisible()
   await expect(panel.getByText("Second answer", { exact: true })).toHaveCount(0)
-  await expect(panel.getByRole("textbox")).toHaveCount(0)
+  await expect(panel.getByRole("textbox", { name: "Ask another question…" })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath("restored-answer.png") })
 
   // Closing a tab forgets its question; the other tab and its answer survive a reload.
@@ -66,6 +66,52 @@ test("keeps separate one-shot /btw answers and restores them after reload", asyn
   expect(prompts).toEqual([])
 })
 
+test("keeps following up in one side conversation", async ({ page }) => {
+  const generations: { sessionID: string; prompt: string }[] = []
+  const prompts: unknown[] = []
+
+  const { editor, session } = await openSession(page, {
+    name: "BtwFollowUp",
+    seed: { locale: "en" },
+    onPrompt: (input) => prompts.push(input),
+    generate: (input) => {
+      generations.push(input)
+
+      return { text: input.prompt.includes("second question") ? "Second answer" : "First answer" }
+    },
+  })
+
+  const panel = page.locator('[data-slot="session-btw-panel"]')
+  await editor.fill("/btw first question")
+  await editor.press("Enter")
+  await expect(panel.getByText("First answer", { exact: true })).toBeVisible()
+
+  const composer = panel.getByRole("textbox", { name: "Ask another question…" })
+  const send = panel.getByRole("button", { name: "Send", exact: true })
+  await expect(send).toBeDisabled()
+  await composer.fill("second question")
+  await expect(send).toBeEnabled()
+  await composer.press("Enter")
+
+  await expect(panel.getByText("second question", { exact: true })).toBeVisible()
+  await expect(panel.getByText("Second answer", { exact: true })).toBeVisible()
+  await expect(panel.getByText("First answer", { exact: true })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "first question", exact: true })).toHaveCount(1)
+  await expect(composer).toHaveValue("")
+  expect(generations).toHaveLength(2)
+  expect(generations[1]?.sessionID).toBe(session.id)
+  expect(generations[1]?.prompt).toContain("first question")
+  expect(generations[1]?.prompt).toContain("First answer")
+  expect(generations[1]?.prompt).toContain("second question")
+  expect(prompts).toEqual([])
+
+  await page.reload()
+  await expect(panel.getByText("First answer", { exact: true })).toBeVisible()
+  await expect(panel.getByText("second question", { exact: true })).toBeVisible()
+  await expect(panel.getByText("Second answer", { exact: true })).toBeVisible()
+  expect(generations).toHaveLength(2)
+})
+
 test("isolates concurrent side questions and makes an interrupted reload retryable", async ({ page }) => {
   const held = Promise.withResolvers<void>()
   const attempts: string[] = []
@@ -73,6 +119,7 @@ test("isolates concurrent side questions and makes an interrupted reload retryab
 
   const { editor } = await openSession(page, {
     name: "BtwConcurrent",
+    seed: { locale: "en" },
     onPrompt: (input) => prompts.push(input),
     generate: async (input) => {
       attempts.push(input.prompt)
@@ -113,7 +160,7 @@ test("isolates concurrent side questions and makes an interrupted reload retryab
   await page.getByRole("tab", { name: "slow question", exact: true }).click()
   await expect(panel.getByText("Retried answer", { exact: true })).toBeVisible()
   await expect(panel.getByText("Abandoned answer", { exact: true })).toHaveCount(0)
-  await expect(panel.getByRole("textbox")).toHaveCount(0)
+  await expect(panel.getByRole("textbox", { name: "Ask another question…" })).toBeVisible()
   expect(prompts).toEqual([])
 })
 
@@ -122,6 +169,7 @@ test("keeps many long-titled side tabs usable at a narrow desktop width", async 
 
   const { editor } = await openSession(page, {
     name: "BtwOverflow",
+    seed: { locale: "en" },
     generate: () => ({ text: "Saved overflow answer" }),
   })
 
@@ -136,7 +184,7 @@ test("keeps many long-titled side tabs usable at a narrow desktop width", async 
   }
 
   await expect(page.getByRole("tab", { name: /^Side \d+:/ })).toHaveCount(12)
-  await expect(panel.getByRole("textbox")).toHaveCount(0)
+  await expect(panel.getByRole("textbox", { name: "Ask another question…" })).toBeVisible()
   await page.reload()
   await expect(page.getByRole("tab", { name: /^Side \d+:/ })).toHaveCount(12)
   await expect(panel.getByText("Saved overflow answer", { exact: true })).toBeVisible()
@@ -158,6 +206,7 @@ test("answers /btw in the side panel without admitting a prompt", async ({ page 
 
   const { editor } = await openSession(page, {
     name: "BtwSidebar",
+    seed: { locale: "en" },
     sessions: [main, other],
     onPrompt: (input) => prompts.push(input),
     generate: async (input) => {
@@ -179,6 +228,15 @@ test("answers /btw in the side panel without admitting a prompt", async ({ page 
     },
   })
 
+  // Session tabs live in the shell sidebar; expand the project once and reopen sessions from its rows.
+  const openSessionFromSidebar = async (title: string) => {
+    const project = page.locator('[data-action="sidebar-project-toggle"]')
+
+    if ((await project.getAttribute("aria-expanded")) !== "true") await project.click()
+    await page.locator(`[data-action="sidebar-project-session"][title="${title}"]`).click()
+    await expectSessionTitle(page, title)
+  }
+
   await editor.fill("/btw")
   const suggestion = page.locator('[data-suggestion-id="btw.ask"]')
   await expect(suggestion).toBeVisible()
@@ -194,7 +252,7 @@ test("answers /btw in the side panel without admitting a prompt", async ({ page 
   await editor.fill("/btw how does the retry loop work?")
   await editor.press("Enter")
   await expect(panel).toBeVisible()
-  await expect(panel.getByRole("textbox")).toHaveCount(0)
+  await expect(panel.getByRole("textbox", { name: "Ask another question…" })).toBeVisible()
   await expect(panel.getByRole("status")).toContainText("Working")
   await expect(page.getByRole("tab", { name: "how does the retry loop work?", exact: true })).toHaveAttribute(
     "data-selected",
@@ -210,30 +268,25 @@ test("answers /btw in the side panel without admitting a prompt", async ({ page 
   expect(prompts).toEqual([])
   await expect(editor).toHaveText("")
 
-  await page.locator(`[data-titlebar-tab-link][href="${sessionHref(other.id)}"]`).click()
-  await expectSessionTitle(page, other.title)
+  await openSessionFromSidebar(other.title)
   await editor.fill("/btw what belongs here?")
   await editor.press("Enter")
   await expect(panel.getByText("other session", { exact: false })).toBeVisible()
-  await page.locator(`[data-titlebar-tab-link][href="${sessionHref(main.id)}"]`).click()
-  await expectSessionTitle(page, main.title)
+  await openSessionFromSidebar(main.title)
   await expect(panel.getByText("exponential backoff", { exact: false })).toBeVisible()
   await expect(panel.getByText("other session", { exact: false })).toHaveCount(0)
 
   await editor.fill("/btw is this question left behind?")
   await editor.press("Enter")
   await expect(panel.getByRole("status")).toContainText("Working")
-  await page.locator(`[data-titlebar-tab-link][href="${sessionHref(other.id)}"]`).click()
-  await expectSessionTitle(page, other.title)
-  await page.locator(`[data-titlebar-tab-link][href="${sessionHref(main.id)}"]`).click()
-  await expectSessionTitle(page, main.title)
+  await openSessionFromSidebar(other.title)
+  await openSessionFromSidebar(main.title)
   // Leaving the session does not abandon its question: it is still working, and its answer lands once it arrives.
   await expect(panel.getByRole("status")).toContainText("Working")
-  await page.getByRole("button", { name: "Home", exact: true }).click()
+  await page.keyboard.press("Control+b")
   await expect(page).toHaveURL(/\/$/)
   leftBehind.resolve()
-  await page.locator(`[data-titlebar-tab-link][href="${sessionHref(main.id)}"]`).click()
-  await expectSessionTitle(page, main.title)
+  await openSessionFromSidebar(main.title)
   await expect(panel.getByText("This answer arrived after the user left.", { exact: true })).toBeVisible()
   await expect(panel.getByText("Couldn’t answer that question", { exact: true })).toHaveCount(0)
   expect(generations.filter((item) => item.prompt.includes("left behind"))).toHaveLength(1)
@@ -248,10 +301,9 @@ test("answers /btw in the side panel without admitting a prompt", async ({ page 
   await expect(panel.getByRole("status")).toHaveCount(0)
   await page.getByRole("tab", { name: "how does the retry loop work?", exact: true }).click()
   await expect(panel.getByText("exponential backoff", { exact: false })).toBeVisible()
-  await page.getByRole("button", { name: "Home", exact: true }).click()
+  await page.keyboard.press("Control+b")
   await expect(page).toHaveURL(/\/$/)
-  await page.locator(`[data-titlebar-tab-link][href="${sessionHref(main.id)}"]`).click()
-  await expectSessionTitle(page, main.title)
+  await openSessionFromSidebar(main.title)
   await expect(page.getByRole("tab", { name: "how does the retry loop work?", exact: true })).toHaveAttribute(
     "data-selected",
     "",

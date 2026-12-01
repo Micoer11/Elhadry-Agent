@@ -6,4 +6,6 @@ export default {
   error: "Couldn’t answer that question",
   retry: "Retry",
   copy: "Copy answer",
+  "composer.placeholder": "Ask another question…",
+  "composer.send": "Send",
 }

@@ -56,18 +56,29 @@ export const { use: useFile, provider: FileProvider } = createSimpleContext({
       file: {},
     })
 
+    // The server only watches paths a client asks for. The tree watches its root once and receives an event for
+    // every add, change, and unlink below it, so an edit made outside the app invalidates the loaded directories.
+    const watchTree = (directory: string) => {
+      void serverSDK.api.file
+        .watch({ location: { directory }, path: "", type: "directory" })
+        .catch(() => undefined)
+    }
+
     const tree = createFileTreeStore({
       scope,
       normalizeDir: path.normalizeDir,
-      list: (dir) =>
-        serverSDK.api.file.list({ path: dir, location: { directory: scope() } }).then((x) =>
+      list: (dir) => {
+        if (!dir) watchTree(scope())
+
+        return serverSDK.api.file.list({ path: dir, location: { directory: scope() } }).then((x) =>
           x.data.map((entry) => ({
             ...entry,
             name: getFilename(entry.path),
             absolute: `${scope()}/${entry.path}`,
             ignored: false,
           })),
-        ),
+        )
+      },
       onError: (message) => {
         showToast({
           variant: "error",
@@ -166,9 +177,11 @@ export const { use: useFile, provider: FileProvider } = createSimpleContext({
 
     const download = async (input: string) => {
       const file = path.normalize(input)
+
       if (!file) return
 
       const directory = scope()
+
       const request = path.absolute(file)
         ? { path: getFilename(file), location: { directory: getDirectory(file) } }
         : { path: file, location: { directory } }
@@ -194,6 +207,7 @@ export const { use: useFile, provider: FileProvider } = createSimpleContext({
         })
       }
     }
+
     const load = (input: string, options?: { force?: boolean; silent?: boolean }) => {
       const file = path.normalize(input)
 

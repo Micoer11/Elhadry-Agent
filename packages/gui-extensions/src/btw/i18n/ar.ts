@@ -6,4 +6,6 @@ export default {
   "error": "تعذّرت الإجابة عن هذا السؤال",
   "retry": "إعادة المحاولة",
   "copy": "نسخ الإجابة",
+  "composer.placeholder": "اسأل سؤالًا آخر…",
+  "composer.send": "إرسال",
 }

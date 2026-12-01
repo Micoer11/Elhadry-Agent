@@ -33,8 +33,10 @@ export class DisabledError extends Schema.TaggedError<DisabledError>()("FileWatc
 
 export type Input = {
   readonly location: Location.Ref
-  /** Absolute path of the file to watch. */
+  /** Absolute path of the file or directory to watch. */
   readonly file: string
+  /** Defaults to `file`. A directory watch covers every descendant. */
+  readonly type?: "file" | "directory"
 }
 
 export interface Interface {
@@ -86,10 +88,22 @@ export const layer = (options?: Options) =>
 
       const start = Effect.fnUntraced(function* (key: string, input: Input) {
         const child = yield* Scope.fork(scope)
+        const type = input.type ?? "file"
         yield* Effect.gen(function* () {
-          const updates = yield* watcher.subscribe({ path: input.file, type: "file" })
-          yield* Stream.runForEach(updates, () =>
+          const updates = yield* watcher.subscribe({ path: input.file, type })
+          yield* Stream.runForEach(updates, (update) =>
             Effect.gen(function* () {
+              if (type === "directory") {
+                yield* bus.publish(
+                  FileSystem.Event.Changed,
+                  {
+                    file: update.path,
+                    event: update.type === "create" ? "add" : update.type === "delete" ? "unlink" : "change",
+                  },
+                  { location: input.location },
+                )
+                return
+              }
               const exists = yield* fs.existsSafe(input.file)
               yield* bus.publish(
                 FileSystem.Event.Changed,

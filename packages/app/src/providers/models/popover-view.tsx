@@ -43,6 +43,7 @@ export const ModelSelectorPopoverView: Component<{
   select: (item: ModelItem) => void
   onManage: () => void
   onClose: () => void
+  onOpen?: () => void
   variant?: () => string | undefined
   variants?: () => string[]
   onVariant?: (value: string | undefined) => void
@@ -123,6 +124,7 @@ export const ModelSelectorPopoverView: Component<{
 
     dismiss.allowTriggerRestore()
     setStore({ open: true, view: "root", search: "", active: "", loading: false })
+    props.onOpen?.()
   }
 
   const setSearch = (value: string) => {

@@ -59,10 +59,8 @@ appear where a real external contract requires them:
   the release host, serving
   `releases/latest/download/version.json`, `latest.yml`, the installers, and
   their `.blockmap` files.
-- Homebrew tap `Micoer11/tap`, winget ID `Elhadry.Agent`, and the CLI release
-  manifest at
-  `https://github.com/Micoer11/Elhadry-Agent/releases/latest/download/version.json`.
-  AUR, Scoop, and the GHCR image are not published by this fork.
+- Winget ID `Elhadry.Agent`. AUR, Homebrew, Scoop, and the GHCR image are not
+  published by this fork.
 - Upstream Cloudflare zones (`opencode.ai`, `beta.opencode.ai`,
   `trust.opencode.ai`), R2 buckets `opencode-*-files`, Worker/D1 names, and the
   `models.opencode.ai` model catalog. The `opencode` provider needs these
@@ -74,8 +72,5 @@ appear where a real external contract requires them:
 
 - Publish `@elhadry/pty@0.4.0`, then move the PTY packages and binary name with
   a compatibility alias.
-- Add Linux and macOS build jobs, which also unblock WSL remote installs and
-  non-Windows `elhadry upgrade`.
-- Replace the console and desktop brand imagery with real Elhadry assets, and
-  point `packages/gui-extensions/src/wsl/remote-cli.ts` at a published Linux
-  CLI binary instead of the retired `elhadry.ai/v2/install` URL.
+- Add Linux and macOS desktop build jobs.
+- Replace the console and desktop brand imagery with real Elhadry assets.

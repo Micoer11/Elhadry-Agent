@@ -22,7 +22,11 @@ const WriteQuery = Schema.Struct({
 })
 
 const WatchPayload = Schema.Struct({
-  path: Schema.String.annotate({ description: "A file path relative to the requested location." }),
+  path: Schema.String.annotate({ description: "A file or directory path relative to the requested location." }),
+  type: Schema.Literals(["file", "directory"]).pipe(Schema.optional).annotate({
+    description:
+      "What to watch. A directory watch covers every descendant and publishes an event for each change; defaults to file.",
+  }),
 })
 
 const FindQuery = Schema.Struct({
@@ -106,9 +110,9 @@ export const FileSystemGroup = HttpApiGroup.make("server.fs")
       .annotateMerge(
         OpenApi.annotations({
           identifier: "experimental.fs.watch",
-          summary: "Watch file",
+          summary: "Watch file or directory",
           description:
-            "Watch one file relative to the requested location for 24 hours, publishing filesystem.changed on that location when it changes. Watching an already watched file resets its expiry. Paths follow read confinement. Experimental: may change without compatibility guarantees.",
+            "Watch a file or directory relative to the requested location for 24 hours, publishing filesystem.changed on that location when it changes. A directory watch covers every descendant. Watching an already watched path resets its expiry. Paths follow read confinement. Experimental: may change without compatibility guarantees.",
         }),
       ),
   )
@@ -122,9 +126,9 @@ export const FileSystemGroup = HttpApiGroup.make("server.fs")
       .annotateMerge(
         OpenApi.annotations({
           identifier: "experimental.fs.unwatch",
-          summary: "Unwatch file",
+          summary: "Unwatch file or directory",
           description:
-            "Stop watching one file relative to the requested location. Experimental: may change without compatibility guarantees.",
+            "Stop watching a file or directory relative to the requested location. Experimental: may change without compatibility guarantees.",
         }),
       ),
   )

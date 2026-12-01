@@ -113,6 +113,12 @@ export function cached(baseURL: string | undefined): readonly Model[] | undefine
   return entry.models
 }
 
+/** When this endpoint's model list was last read, or undefined if it was never read or the entry expired. */
+export function readAt(baseURL: string | undefined): number | undefined {
+  if (!baseURL) return undefined
+  return cache.get(cacheKey(baseURL))?.at
+}
+
 /**
  * Reads an endpoint's model list, reusing a fresh result. Returns whether it fetched, so callers know when to rebuild
  * the models that read the cache.
@@ -121,10 +127,12 @@ export const refresh = Effect.fn("ProviderDiscovery.refresh")(function* (input: 
   readonly baseURL: string
   readonly apiKey?: string
   readonly headers?: Readonly<Record<string, string>>
+  /** Reads the endpoint even when the cached result is still fresh. */
+  readonly force?: boolean
 }) {
   const key = cacheKey(input.baseURL)
   const entry = cache.get(key)
-  if (entry && Date.now() - entry.at <= CACHE_TTL) return false
+  if (!input.force && entry && Date.now() - entry.at <= CACHE_TTL) return false
   const models = yield* list(input)
   cache.set(key, { at: Date.now(), models })
   return true

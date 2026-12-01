@@ -1434,16 +1434,18 @@ const adaptGroupFile = (raw: RawClient["server.fs"]) => ({ list: EndpointFileLis
 
 const EndpointExperimentalFileWatch = (raw: RawClient["server.fs"]) => (input: ExperimentalFileWatchInput) =>
   preserveEffect<ExperimentalFileWatchOutput>()(
-    raw["fs.watch"]({ query: { location: input["location"] }, payload: { path: input["path"] } }).pipe(
-      Effect.mapError(mapClientError),
-    ),
+    raw["fs.watch"]({
+      query: { location: input["location"] },
+      payload: { path: input["path"], type: input["type"] },
+    }).pipe(Effect.mapError(mapClientError)),
   )
 
 const EndpointExperimentalFileUnwatch = (raw: RawClient["server.fs"]) => (input: ExperimentalFileUnwatchInput) =>
   preserveEffect<ExperimentalFileUnwatchOutput>()(
-    raw["fs.unwatch"]({ query: { location: input["location"] }, payload: { path: input["path"] } }).pipe(
-      Effect.mapError(mapClientError),
-    ),
+    raw["fs.unwatch"]({
+      query: { location: input["location"] },
+      payload: { path: input["path"], type: input["type"] },
+    }).pipe(Effect.mapError(mapClientError)),
   )
 
 const adaptGroupExperimentalFile = (raw: RawClient["server.fs"]) => ({

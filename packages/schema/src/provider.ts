@@ -75,6 +75,8 @@ export const Settings = Schema.StructWithRest(
     cache: Cache.pipe(optional),
     transport: Transport.pipe(optional),
     encoding: Encoding.pipe(optional),
+    /** Re-read a provider's own model list whenever the model selector opens. */
+    discovery: Schema.Literal("always").pipe(optional),
   }),
   [Schema.Record(Schema.String, Schema.Any)],
 ).annotate({ identifier: "Provider.Settings" })

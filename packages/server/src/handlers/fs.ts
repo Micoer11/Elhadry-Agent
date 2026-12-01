@@ -62,10 +62,17 @@ export const FileSystemHandler = HttpApiBuilder.group(Api, "server.fs", (handler
         Effect.gen(function* () {
           const fs = yield* FileSystem.Service
           const location = yield* Location.Service
-          // Same confinement as read: the file must exist inside the location.
-          yield* fs
-            .read({ path: RelativePath.make(ctx.payload.path) })
-            .pipe(
+          const type = ctx.payload.type ?? "file"
+          const relative = RelativePath.make(ctx.payload.path)
+          // Same confinement as read: the watched path must exist inside the location.
+          if (type === "directory")
+            yield* fs.list({ path: relative }).pipe(
+              Effect.mapError(
+                (error) => new FileNotFoundError({ path: error.path, message: `Directory not found: ${error.path}` }),
+              ),
+            )
+          else
+            yield* fs.read({ path: relative }).pipe(
               Effect.mapError(
                 (error) => new FileNotFoundError({ path: error.path, message: `File not found: ${error.path}` }),
               ),
@@ -74,6 +81,7 @@ export const FileSystemHandler = HttpApiBuilder.group(Api, "server.fs", (handler
             .watch({
               location: { directory: location.directory, workspaceID: location.workspaceID },
               file: path.resolve(location.directory, ctx.payload.path),
+              type,
             })
             .pipe(
               Effect.mapError(

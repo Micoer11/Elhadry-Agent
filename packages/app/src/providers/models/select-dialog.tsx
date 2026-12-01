@@ -287,6 +287,12 @@ export function ModelSelectorPopover(props: {
     void dialog.show(() => <DialogConnectProvider directory={location().directory} />)
   }
 
+  // Free providers can add models without an app update, so every open reads the server's current catalog.
+  const refreshModels = () => {
+    data.location.model.invalidate(location().ref)
+    void data.location.model.sync(location().ref)
+  }
+
   return (
     <Show
       when={mobile()}
@@ -303,6 +309,7 @@ export function ModelSelectorPopover(props: {
           select={controller.select}
           onManage={manage}
           onClose={() => props.onClose?.()}
+          onOpen={refreshModels}
           variant={() => props.model?.variant.current()}
           variants={() => props.model?.variant.list() ?? []}
           onVariant={(value) => props.model?.variant.set(value)}
@@ -326,6 +333,7 @@ export function ModelSelectorPopover(props: {
         onConnect={props.unpaid ? connect : undefined}
         chatgptPlan={chatgptPlan()}
         onClose={() => props.onClose?.()}
+        onOpen={refreshModels}
         onManage={manage}
       />{" "}
     </Show>
@@ -338,6 +346,7 @@ function ModelSelectorDrawer(props: {
   provider?: string
   chatgptPlan?: boolean
   onClose: () => void
+  onOpen?: () => void
   onManage: () => void
   onConnect?: () => void
 }) {
@@ -365,7 +374,10 @@ function ModelSelectorDrawer(props: {
           get "aria-expanded"() {
             return store.open
           },
-          onClick: () => setStore({ open: true, loaded: true, restoreTrigger: true }),
+          onClick: () => {
+            props.onOpen?.()
+            setStore({ open: true, loaded: true, restoreTrigger: true })
+          },
         })}
       </div>
       <Show when={store.loaded}>

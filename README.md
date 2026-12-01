@@ -23,14 +23,12 @@ Nothing needs to be compiled on your machine.
 | ------------------------- | ---------------------------------- |
 | Windows installer         | `elhadry-desktop-windows-x64.exe`  |
 | Windows portable (no install) | `elhadry-desktop-windows-x64.zip` |
-| Windows command line tool | `elhadry-cli-windows-x64.exe`      |
 | Update information        | `version.json`                     |
 
 These links always point at the newest release:
 
 - Installer: `https://github.com/Micoer11/Elhadry-Agent/releases/latest/download/elhadry-desktop-windows-x64.exe`
 - Portable: `https://github.com/Micoer11/Elhadry-Agent/releases/latest/download/elhadry-desktop-windows-x64.zip`
-- CLI: `https://github.com/Micoer11/Elhadry-Agent/releases/latest/download/elhadry-cli-windows-x64.exe`
 
 ### First run on Windows
 
@@ -40,22 +38,6 @@ The builds are not code signed, so Windows SmartScreen may show a warning:
 2. Click **Run anyway**.
 
 The portable zip only needs to be extracted and `Elhadry Agent.exe` started.
-
-## Command line tool
-
-Open PowerShell and download the CLI:
-
-```powershell
-curl.exe -L -o "$env:LOCALAPPDATA\elhadry.exe" https://github.com/Micoer11/Elhadry-Agent/releases/latest/download/elhadry-cli-windows-x64.exe
-& "$env:LOCALAPPDATA\elhadry.exe" --version
-```
-
-Then start it in the folder you want to work in:
-
-```powershell
-cd C:\path\to\your\project
-& "$env:LOCALAPPDATA\elhadry.exe"
-```
 
 ## Updates
 
