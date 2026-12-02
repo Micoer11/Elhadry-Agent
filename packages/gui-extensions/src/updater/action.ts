@@ -4,7 +4,7 @@ import type { UpdaterState } from "./contract"
 type UpdaterAction = {
   readonly label: string
   readonly params?: Params
-  /** Whether an update exists, so the button stays on screen through the whole download and install. */
+  /** Whether the action is offered while it can answer; hidden during the silent background download. */
   readonly visible?: boolean
   /** Keeps the button on screen but unclickable while the action is already running. */
   readonly disabled?: boolean
@@ -18,17 +18,12 @@ export function updaterAction(state: UpdaterState | undefined): UpdaterAction {
   switch (state.status) {
     case "checking":
       return { label: "action.checking", disabled: true }
-    case "downloading":
-      return {
-        label: state.progress === undefined ? "action.downloading" : "action.downloadingProgress",
-        params: state.progress === undefined ? undefined : { progress: state.progress },
-        visible: true,
-        disabled: true,
-      }
+    // The complete installer transfers quietly in the background; only the ready state offers a button.
     case "available":
-      return { label: "action.download", visible: true, run: "download" }
+    case "downloading":
+      return { label: "action.checkNow" }
     case "ready":
-      return { label: "action.installRestart", visible: true, run: "install" }
+      return { label: "action.updateNow", visible: true, run: "install" }
     case "download-required":
       return { label: "action.download", visible: true, run: "install" }
     case "installing":

@@ -1,7 +1,7 @@
 import { app, autoUpdater } from "electron"
 import pkg from "electron-updater"
 import { Effect } from "effect"
-import type { DownloadProgress, Platform } from "./machine"
+import type { Platform } from "./machine"
 
 const updateClient = pkg.autoUpdater
 
@@ -21,7 +21,8 @@ export const make = Effect.fn("Updater.platform")(function* (channel: string) {
   updateClient.allowPrerelease = false
   updateClient.allowDowngrade = true
   updateClient.autoDownload = false
-  updateClient.autoInstallOnAppQuit = process.platform === "darwin"
+  // The app installs only when the user presses Update, never as a side effect of a normal quit.
+  updateClient.autoInstallOnAppQuit = false
   yield* Effect.logInfo("auto updater configured", {
     channel: updateClient.channel,
     allowPrerelease: updateClient.allowPrerelease,
@@ -29,32 +30,19 @@ export const make = Effect.fn("Updater.platform")(function* (channel: string) {
     currentVersion: app.getVersion(),
   })
 
-  const stageUpdate = (options: {
-    readonly differential: boolean
-    readonly onProgress?: (progress: DownloadProgress) => void
-  }) =>
-    Effect.gen(function* () {
-      // Only the NSIS cache goes stale: macOS refreshes its cached zip with every download and AppImage reads the
-      // blockmap embedded in the running file. An emulated x64 install updates to the ARM64 installer, which cannot be
-      // patched from the cached x64 one.
-      if (process.platform !== "darwin")
-        updateClient.disableDifferentialDownload =
-          process.platform === "win32" && (!options.differential || app.runningUnderARM64Translation)
+  // The complete installer downloads in the background without publishing progress. A differential download patches
+  // the installer cached from an earlier release; a missing or stale base either fails its checksum after transferring
+  // or stalls the count, so the full installer is always used.
+  const stageUpdate = Effect.gen(function* () {
+    updateClient.disableDifferentialDownload = true
 
-      // electron-updater wires its progress callback only when a listener exists as the download starts, so subscribe
-      // here and remove the listener as soon as the download settles.
-      const onProgress = options.onProgress
-      const progress = (info: DownloadProgress) => onProgress?.(info)
-
-      if (onProgress) updateClient.on("download-progress", progress)
-
-      yield* Effect.tryPromise({
-        // The returned promise settles after electron-updater dispatches update-downloaded. Waiting for the event on
-        // Electron's autoUpdater stopped the flow at 100%: electron-updater emits it on its own client.
-        try: () => updateClient.downloadUpdate(),
-        catch: (error) => (error instanceof Error ? error : new Error(String(error))),
-      }).pipe(Effect.ensuring(Effect.sync(() => updateClient.removeListener("download-progress", progress))))
+    yield* Effect.tryPromise({
+      // The returned promise settles after electron-updater dispatches update-downloaded. Waiting for the event on
+      // Electron's autoUpdater stopped the flow at 100%: electron-updater emits it on its own client.
+      try: () => updateClient.downloadUpdate(),
+      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
     })
+  })
 
   // electron-updater keeps a downloaded installer in its on-disk cache but forgets it in memory between launches.
   // Running the download again adopts that cache entry (validating its SHA-512), and is instant when this run already
@@ -85,7 +73,8 @@ export const make = Effect.fn("Updater.platform")(function* (channel: string) {
     updateClient.once("error", fail)
 
     try {
-      updateClient.quitAndInstall()
+      // Silent install, then relaunch the new version: the user sees the app close and reopen on the update.
+      updateClient.quitAndInstall(true, true)
     } catch (error) {
       fail(error instanceof Error ? error : new Error(String(error)))
     }

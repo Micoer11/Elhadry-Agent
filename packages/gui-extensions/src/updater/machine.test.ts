@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { Effect, Exit, Scope } from "effect"
 import type { UpdaterState } from "./contract"
-import { make, type Dependencies, type DownloadProgress } from "./machine"
+import { make, type Dependencies } from "./machine"
 
 const scopes: Scope.Closeable[] = []
 
@@ -9,19 +9,15 @@ afterEach(async () => {
   await Promise.all(scopes.splice(0).map((scope) => Effect.runPromise(Scope.close(scope, Exit.void))))
 })
 
-// Drives the updater the way the app does: start, check, download when the user confirms, then install like a button
-// click. `calls` records the platform operations in order; downloads record whether a differential download was allowed
-// and installs record the staged version they would apply. `seen` records every state the updater published.
+// Drives the updater the way the app does: launch, let the background check download the complete installer, then
+// install like the Update button. `calls` records the platform operations in order; `seen` records every state the
+// updater published.
 async function setup(input?: {
   currentVersion?: string
   ready?: { version: string }
-  /** Whether a background check installs what it finds; off unless a test turns it on. */
-  autoInstall?: boolean
   /** The release each platform check finds, in order; the last one repeats. "offline" fails the check. */
   checks?: readonly string[]
   stage?: () => Promise<void>
-  /** Progress reports the platform emits while staging, in order. */
-  progress?: readonly DownloadProgress[]
   install?: () => Promise<void>
   /** Runs before the platform answers the given 0-based check, so a test can hold one check in flight. */
   gate?: (check: number) => Promise<void>
@@ -31,7 +27,6 @@ async function setup(input?: {
   const calls: string[] = []
   const seen: UpdaterState[] = []
   const store = { ready: input?.ready }
-  const autoInstall = { enabled: input?.autoInstall ?? false }
   const checks = input?.checks ?? ["2.0.0"]
   const cursor = { check: 0 }
 
@@ -53,13 +48,13 @@ async function setup(input?: {
         },
         catch: (error) => error,
       }),
-      stageUpdate: (options) =>
-        Effect.tryPromise(async () => {
-          calls.push(options.differential ? "download" : "download:full")
-
-          for (const progress of input?.progress ?? []) options.onProgress?.(progress)
+      stageUpdate: Effect.tryPromise({
+        try: async () => {
+          calls.push("download")
           await input?.stage?.()
-        }),
+        },
+        catch: (error) => error,
+      }),
       installAndRestart: Effect.suspend(() => {
         calls.push("install")
 
@@ -92,7 +87,6 @@ async function setup(input?: {
         store.ready = undefined
       }),
     },
-    autoInstall: () => autoInstall.enabled,
     changed: (state) => seen.push(state),
   }
 
@@ -116,153 +110,220 @@ async function setup(input?: {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+// Waits for background work to settle: a check started by `startFork` completes and forks its download in its own
+// fiber, so the test polls instead of assuming the scheduler ran it in one tick.
+async function until(predicate: () => boolean) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (predicate()) return
+
+    await tick()
+  }
+
+  throw new Error("condition was not met")
+}
+
+// Launches and waits for the background download the launch check starts, so assertions see the settled state.
+async function launch(input?: Parameters<typeof setup>[0]) {
+  const app = await setup(input)
+  await app.start()
+  await app.download()
+
+  return app
+}
+
 describe("updater", () => {
-  // The launch check, then one silent re-check per further entry in `checks`. `rechecks` lists the states the
-  // re-checks published: a ready or offered update never leaves the screen while one runs.
-  test.each([
-    {
-      name: "reports an available update on launch without downloading or staging anything",
-      input: { checks: ["2.0.0"] },
-      stage: false,
-      calls: ["check"],
-      state: { status: "available", version: "2.0.0" },
-      ready: undefined,
-      rechecks: [],
-    },
-    {
-      name: "restores a persisted target on launch without downloading again",
-      input: { ready: { version: "2.0.0" }, checks: ["2.0.0"] },
-      stage: false,
-      calls: ["check"],
-      state: { status: "ready", version: "2.0.0" },
-      ready: { version: "2.0.0" },
-      rechecks: [],
-    },
-    {
-      name: "reports up to date and clears the record once the update is installed",
-      input: { currentVersion: "2.0.0", ready: { version: "2.0.0" }, checks: ["2.0.0"] },
-      stage: false,
-      calls: ["check"],
-      state: { status: "up-to-date" },
-      ready: undefined,
-      rechecks: [],
-    },
-    {
-      name: "keeps differential downloads after the persisted target was installed",
-      input: { currentVersion: "2.0.0", ready: { version: "2.0.0" }, checks: ["3.0.0"] },
-      stage: true,
-      calls: ["check", "download"],
-      state: { status: "ready", version: "3.0.0" },
-      ready: { version: "3.0.0" },
-      rechecks: [],
-    },
-    {
-      name: "offers a newer release without staging it while one is already staged",
-      input: { checks: ["2.0.0", "3.0.0"] },
-      stage: true,
-      calls: ["check", "download", "check"],
-      state: { status: "available", version: "3.0.0" },
-      ready: { version: "2.0.0" },
-      rechecks: [{ status: "available", version: "3.0.0" }],
-    },
-    {
-      name: "later checks stay silent while ready and pick up newer versions",
-      input: { checks: ["2.0.0", "2.0.0", "3.0.0"] },
-      stage: true,
-      calls: ["check", "download", "check", "check"],
-      state: { status: "available", version: "3.0.0" },
-      ready: { version: "2.0.0" },
-      rechecks: [{ status: "available", version: "3.0.0" }],
-    },
-    {
-      name: "keeps the staged update installable when a silent re-check fails",
-      input: { checks: ["2.0.0", "offline"] },
-      stage: true,
-      calls: ["check", "download", "check"],
-      state: { status: "ready", version: "2.0.0" },
-      ready: { version: "2.0.0" },
-      rechecks: [],
-    },
-    {
-      name: "keeps an offered update across re-checks without republishing the same version",
-      input: { checks: ["2.0.0", "2.0.0", "3.0.0"] },
-      stage: false,
-      calls: ["check", "check", "check"],
-      state: { status: "available", version: "3.0.0" },
-      ready: undefined,
-      rechecks: [{ status: "available", version: "3.0.0" }],
-    },
-    {
-      name: "offers an external installer when its version equals the running beta",
-      input: { currentVersion: "2.0.0", external: true, checks: ["2.0.0"] },
-      stage: false,
-      calls: ["check"],
-      state: { status: "download-required", version: "2.0.0" },
-      ready: undefined,
-      rechecks: [],
-    },
-    {
-      name: "keeps an external installer available when a refresh fails",
-      input: { external: true, checks: ["2.0.0", "offline"] },
-      stage: false,
-      calls: ["check", "check"],
-      state: { status: "download-required", version: "2.0.0" },
-      ready: undefined,
-      rechecks: [],
-    },
-  ])("$name", async (row) => {
-    const app = await setup(row.input)
-    await app.start()
+  test("downloads a release found on launch in the background and stops at ready", async () => {
+    const app = await launch()
 
-    // Confirm the offer the launch check found, so the remaining rows exercise the staged-update paths.
-    if (row.stage) await app.download()
-    const launched = app.seen.length
-    await row.input.checks.slice(1).reduce<Promise<unknown>>((chain) => chain.then(app.check), Promise.resolve())
-
-    expect(app.calls).toEqual([...row.calls])
-    expect(app.state()).toEqual(row.state)
-    expect(app.getReady()).toEqual(row.ready)
-    expect(app.seen.slice(launched)).toEqual([...row.rechecks])
-  })
-
-  test.each([
-    {
-      name: "pressing download stages the offered release once",
-      then: undefined,
-      calls: ["check", "download"],
-    },
-    {
-      name: "pressing download twice stages once",
-      then: "download",
-      calls: ["check", "download"],
-    },
-    {
-      name: "a check after staging refreshes without downloading again",
-      then: "check",
-      calls: ["check", "download", "check"],
-    },
-  ])("$name", async (row) => {
-    const app = await setup()
-    await app.start()
-    await app.download()
-
-    if (row.then === "download") await app.download()
-
-    if (row.then === "check") await app.check()
-
-    expect(app.calls).toEqual([...row.calls])
+    expect(app.calls).toEqual(["check", "download"])
     expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
     expect(app.getReady()).toEqual({ version: "2.0.0" })
   })
 
-  test("installs a release found on launch when automatic installation is on", async () => {
-    const app = await setup({ autoInstall: true })
+  test("restores a persisted target on launch without downloading again", async () => {
+    const app = await launch({ ready: { version: "2.0.0" }, checks: ["2.0.0"] })
 
-    app.startFork()
+    expect(app.calls).toEqual(["check"])
+    expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
+    expect(app.getReady()).toEqual({ version: "2.0.0" })
+  })
+
+  test("reports up to date and clears the record once the update is installed", async () => {
+    const app = await launch({ currentVersion: "2.0.0", ready: { version: "2.0.0" }, checks: ["2.0.0"] })
+
+    expect(app.calls).toEqual(["check"])
+    expect(app.state()).toEqual({ status: "up-to-date" })
+    expect(app.getReady()).toBeUndefined()
+  })
+
+  test("downloads a newer release over a persisted older target", async () => {
+    const app = await launch({ currentVersion: "2.0.0", ready: { version: "2.0.0" }, checks: ["3.0.0"] })
+
+    expect(app.calls).toEqual(["check", "download"])
+    expect(app.state()).toEqual({ status: "ready", version: "3.0.0" })
+    expect(app.getReady()).toEqual({ version: "3.0.0" })
+  })
+
+  test("keeps the staged update installable when the launch check fails", async () => {
+    const app = await launch({ ready: { version: "2.0.0" }, checks: ["offline"] })
+
+    expect(app.calls).toEqual(["check"])
+    expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
+    expect(app.getReady()).toEqual({ version: "2.0.0" })
+  })
+
+  test("keeps a staged update when a later check finds the same version", async () => {
+    const app = await launch({ ready: { version: "2.0.0" }, checks: ["2.0.0", "2.0.0"] })
+
+    await app.check()
+
+    expect(app.calls).toEqual(["check", "check"])
+    expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
+  })
+
+  test("downloads a newer release found by a silent re-check", async () => {
+    const app = await launch({ checks: ["2.0.0", "3.0.0"] })
+
+    await app.check()
+    await app.download()
+
+    expect(app.calls).toEqual(["check", "download", "check", "download"])
+    expect(app.state()).toEqual({ status: "ready", version: "3.0.0" })
+    expect(app.getReady()).toEqual({ version: "3.0.0" })
+  })
+
+  test("offers an external installer without staging or preparing to restart", async () => {
+    const app = await launch({ external: true })
+
+    expect(app.calls).toEqual(["check"])
+    expect(app.state()).toEqual({ status: "download-required", version: "2.0.0" })
+    expect(app.getReady()).toBeUndefined()
+
+    await app.install()
+    expect(app.calls).toEqual(["check", "check", "external:https://files.test/2.0.0.dmg"])
+    expect(app.state()).toEqual({ status: "download-required", version: "2.0.0" })
+  })
+
+  test("keeps an external installer available when a refresh fails", async () => {
+    const app = await launch({ external: true, checks: ["2.0.0", "offline"] })
+
+    await app.check()
+
+    expect(app.calls).toEqual(["check", "check"])
+    expect(app.state()).toEqual({ status: "download-required", version: "2.0.0" })
+  })
+
+  test("pressing download while the automatic download runs waits for it instead of downloading again", async () => {
+    const staging = Promise.withResolvers<void>()
+    const app = await setup({ stage: () => staging.promise })
+    await app.start()
+
+    const first = app.download()
     await tick()
+    expect(app.state()).toEqual({ status: "downloading", version: "2.0.0" })
+
+    const second = app.download()
+    await tick()
+    expect(app.calls).toEqual(["check", "download"])
+
+    staging.resolve()
+    await Promise.all([first, second])
+    expect(app.calls).toEqual(["check", "download"])
+    expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
+  })
+
+  test("download after ready is a no-op", async () => {
+    const app = await launch()
+
+    expect(await app.download()).toEqual({ status: "ready", version: "2.0.0" })
+    expect(app.calls).toEqual(["check", "download"])
+  })
+
+  test("a check while the download is in flight waits for it instead of downloading again", async () => {
+    const staging = Promise.withResolvers<void>()
+    const app = await setup({ stage: () => staging.promise })
+    await app.start()
+
+    const download = app.download()
+    await tick()
+    expect(app.state()).toEqual({ status: "downloading", version: "2.0.0" })
+
+    const check = app.check()
+    await tick()
+    expect(app.calls).toEqual(["check", "download"])
+
+    staging.resolve()
+    await Promise.all([download, check])
+    expect(app.calls).toEqual(["check", "download"])
+    expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
+  })
+
+  test("concurrent checks share one platform check and one download", async () => {
+    const gate = Promise.withResolvers<void>()
+    const app = await setup({ gate: () => gate.promise })
+
+    const checks = Promise.all([app.check(), app.check(), app.check()])
+    await tick()
+    gate.resolve()
+    await checks
+    await app.download()
+
+    expect(app.calls).toEqual(["check", "download"])
+    expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
+  })
+
+  test("a failed download reports an error and a later check downloads again", async () => {
+    const attempts = { count: 0 }
+
+    const app = await setup({
+      stage: async () => {
+        attempts.count++
+
+        if (attempts.count === 1) throw new Error("download failed")
+      },
+    })
+
+    await app.start()
+    await app.download()
+    expect(app.state()).toEqual({ status: "error", message: "download failed" })
+
+    await app.check()
+    await app.download()
+    expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
+    expect(app.calls).toEqual(["check", "download", "check", "download"])
+  })
+
+  // After the download staged 2.0.0, a click installs it at once without another check or download; `then` is a
+  // second action right after it.
+  test.each([
+    {
+      name: "clicking install twice installs the staged version once",
+      then: "install",
+      calls: ["check", "download", "prepare", "install"],
+    },
+    {
+      name: "ignores checks while an installation is in progress",
+      then: "check",
+      calls: ["check", "download", "prepare", "install"],
+    },
+    {
+      name: "installs the staged release even when a newer one is published",
+      checks: ["2.0.0", "3.0.0"],
+      then: undefined,
+      calls: ["check", "download", "prepare", "install"],
+    },
+  ])("$name", async (row) => {
+    const app = await launch({ checks: row.checks })
+
+    app.installFork()
+    expect(app.state()).toEqual({ status: "installing", version: "2.0.0" })
+
+    if (row.then === "install") app.installFork()
+
+    if (row.then === "check") await app.check()
     await tick()
 
-    expect(app.calls).toEqual(["check", "download", "prepare", "install"])
+    expect(app.calls).toEqual([...row.calls])
     expect(app.state()).toEqual({ status: "installing", version: "2.0.0" })
   })
 
@@ -285,7 +346,7 @@ describe("updater", () => {
     expect(app.state()).toEqual({ status: "installing", version: "2.0.0" })
   })
 
-  test("keeps a newer launch offer instead of installing the older staged release", async () => {
+  test("keeps a newer launch release instead of installing the older staged one", async () => {
     const gate = Promise.withResolvers<void>()
     const app = await setup({ ready: { version: "2.0.0" }, checks: ["3.0.0"], gate: () => gate.promise })
 
@@ -298,97 +359,18 @@ describe("updater", () => {
     expect(app.calls).toEqual(["check"])
 
     gate.resolve()
-    await tick()
-    expect(app.calls).toEqual(["check"])
-    expect(app.state()).toEqual({ status: "available", version: "3.0.0" })
-  })
+    await until(() => {
+      const state = app.state()
 
-  test("a check while the download is in flight waits for it instead of downloading again", async () => {
-    const staging = Promise.withResolvers<void>()
-    const app = await setup({ stage: () => staging.promise })
-    await app.start()
-
-    const download = app.download()
-    await tick()
-    expect(app.state()).toEqual({ status: "downloading", version: "2.0.0" })
-
-    const check = app.check()
-    await tick()
+      return state.status === "ready" && state.version === "3.0.0"
+    })
     expect(app.calls).toEqual(["check", "download"])
-
-    staging.resolve()
-    await Promise.all([download, check])
-    expect(app.calls).toEqual(["check", "download"])
-    expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
-  })
-
-  test("download after staging is a no-op", async () => {
-    const app = await setup()
-    await app.start()
-    await app.download()
-
-    expect(await app.download()).toEqual({ status: "ready", version: "2.0.0" })
-    expect(app.calls).toEqual(["check", "download"])
-  })
-
-  // After the download staged 2.0.0, a click installs it at once without another check or download; `then` is a
-  // second action right after it.
-  test.each([
-    {
-      name: "clicking install twice installs the staged version once",
-      checks: ["2.0.0"],
-      then: "install",
-      calls: ["check", "download", "prepare", "install"],
-      state: { status: "installing", version: "2.0.0" },
-    },
-    {
-      name: "ignores checks while an installation is in progress",
-      checks: ["2.0.0"],
-      then: "check",
-      calls: ["check", "download", "prepare", "install"],
-      state: { status: "installing", version: "2.0.0" },
-    },
-    {
-      name: "installs the staged release even when a newer one is published",
-      checks: ["2.0.0", "3.0.0"],
-      then: undefined,
-      calls: ["check", "download", "prepare", "install"],
-      state: { status: "installing", version: "2.0.0" },
-    },
-  ])("$name", async (row) => {
-    const app = await setup({ checks: row.checks })
-    await app.start()
-    await app.download()
-
-    app.installFork()
-    expect(app.state()).toEqual({ status: "installing", version: "2.0.0" })
-
-    if (row.then === "install") app.installFork()
-
-    if (row.then === "check") await app.check()
-    await tick()
-
-    expect(app.calls).toEqual([...row.calls])
-    expect(app.state()).toEqual(row.state)
-  })
-
-  test("offers an external installer without staging or preparing to restart", async () => {
-    const app = await setup({ external: true })
-
-    await app.start()
-    expect(app.calls).toEqual(["check"])
-    expect(app.state()).toEqual({ status: "download-required", version: "2.0.0" })
-    expect(app.getReady()).toBeUndefined()
-
-    await app.install()
-    expect(app.calls).toEqual(["check", "check", "external:https://files.test/2.0.0.dmg"])
-    expect(app.state()).toEqual({ status: "download-required", version: "2.0.0" })
+    expect(app.state()).toEqual({ status: "ready", version: "3.0.0" })
   })
 
   test("opens an external installer once for concurrent clicks", async () => {
     const opened = Promise.withResolvers<void>()
-    const app = await setup({ external: true, open: () => opened.promise })
-    await app.start()
+    const app = await launch({ external: true, open: () => opened.promise })
 
     const clicks = Promise.all([app.install(), app.install()])
     await tick()
@@ -399,73 +381,10 @@ describe("updater", () => {
     expect(app.state()).toEqual({ status: "download-required", version: "2.0.0" })
   })
 
-  test("concurrent checks share one platform check and download nothing", async () => {
-    const gate = Promise.withResolvers<void>()
-    const app = await setup({ gate: () => gate.promise })
-
-    const checks = Promise.all([app.check(), app.check(), app.check()])
-    await tick()
-    gate.resolve()
-    await checks
-
-    expect(app.calls).toEqual(["check"])
-  })
-
-  test("publishes monotonic download progress with size and speed until ready", async () => {
-    const app = await setup({
-      progress: [
-        { percent: 12.4, transferred: 1_000_000, total: 8_000_000, bytesPerSecond: 400_000 },
-        { percent: 50.6, transferred: 4_000_000, total: 8_000_000, bytesPerSecond: 800_000 },
-        { percent: 9, transferred: 4_200_000, total: 8_000_000, bytesPerSecond: 810_000 },
-        { percent: 99.9, transferred: 7_990_000, total: 8_000_000, bytesPerSecond: 900_000 },
-      ],
-    })
-
-    await app.start()
-    await app.download()
-
-    expect(app.seen.filter((state) => state.status === "downloading")).toEqual([
-      { status: "downloading", version: "2.0.0" },
-      {
-        status: "downloading",
-        version: "2.0.0",
-        progress: 12,
-        transferred: 1_000_000,
-        total: 8_000_000,
-        bytesPerSecond: 400_000,
-      },
-      {
-        status: "downloading",
-        version: "2.0.0",
-        progress: 51,
-        transferred: 4_000_000,
-        total: 8_000_000,
-        bytesPerSecond: 800_000,
-      },
-      {
-        status: "downloading",
-        version: "2.0.0",
-        progress: 51,
-        transferred: 4_200_000,
-        total: 8_000_000,
-        bytesPerSecond: 810_000,
-      },
-      {
-        status: "downloading",
-        version: "2.0.0",
-        progress: 99,
-        transferred: 7_990_000,
-        total: 8_000_000,
-        bytesPerSecond: 900_000,
-      },
-    ])
-    expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
-  })
-
   test("returns to ready after a failed installation and allows a retry", async () => {
     const attempts = { count: 0 }
 
-    const app = await setup({
+    const app = await launch({
       install() {
         attempts.count++
 
@@ -474,9 +393,6 @@ describe("updater", () => {
         return new Promise<void>(() => {})
       },
     })
-
-    await app.start()
-    await app.download()
 
     await expect(app.install()).rejects.toThrow("install failed")
     expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })

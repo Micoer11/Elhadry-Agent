@@ -6,18 +6,7 @@ export const UpdaterState = Schema.Union([
   Schema.Struct({ status: Schema.Literal("idle") }),
   Schema.Struct({ status: Schema.Literal("checking") }),
   Schema.Struct({ status: Schema.Literal("available"), version: Schema.String }),
-  Schema.Struct({
-    status: Schema.Literal("downloading"),
-    version: Schema.String,
-    /** Whole-percent download progress, once the platform reports it. */
-    progress: Schema.optional(Schema.Number),
-    /** Bytes downloaded so far, once the platform reports it. */
-    transferred: Schema.optional(Schema.Number),
-    /** Total bytes in the download, once the platform reports it. */
-    total: Schema.optional(Schema.Number),
-    /** Current download speed in bytes per second, once the platform reports it. */
-    bytesPerSecond: Schema.optional(Schema.Number),
-  }),
+  Schema.Struct({ status: Schema.Literal("downloading"), version: Schema.String }),
   Schema.Struct({ status: Schema.Literal("ready"), version: Schema.String }),
   Schema.Struct({ status: Schema.Literal("download-required"), version: Schema.String }),
   Schema.Struct({ status: Schema.Literal("up-to-date") }),
@@ -33,26 +22,13 @@ export const Updater = Ipc.define({
   state: UpdaterState,
   methods: {
     check: { output: UpdaterState },
-    /** Downloads the release offered in the `available` state. */
+    /** Downloads the release found by a check when its automatic download has not started yet. */
     download: { output: UpdaterState },
-    /** Restarts into a staged update, or opens the installer download. */
+    /** Quits, installs the downloaded update silently, and relaunches the new version. */
     install: {},
   },
   events: {
     /** The app menu asks the focused window to check with in-app feedback (beta builds). */
     check: Schema.Null,
-  },
-})
-
-/**
- * Whether an update found by the background check is downloaded, installed and restarted without asking. Off until
- * the user turns it on; the background check itself always runs.
- */
-export const AutoInstall = Ipc.define({
-  id: "updater.auto-install",
-  state: Schema.Boolean,
-  methods: {
-    /** Turns automatic installation on or off and remembers the choice. */
-    set: { input: Schema.Boolean },
   },
 })

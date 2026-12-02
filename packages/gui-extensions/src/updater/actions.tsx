@@ -8,14 +8,14 @@ type Client = IpcClient<typeof Updater.spec>
 
 type Context = SetupContext<typeof definition>
 
-/** Downloads the offered release; installing waits for the install action. */
+/** Starts the background download when a check found a release but has not begun transferring it yet. */
 export function download(ctx: Context, client: Client) {
   if (client.state()?.status !== "available") return
 
   void stage(ctx, client)
 }
 
-/** Installs the staged release, or opens the external installer for a beta migration. */
+/** Quits into the downloaded update, or opens the external installer for a beta migration. */
 export function install(ctx: Context, client: Client) {
   const state = client.state()
 
@@ -24,7 +24,7 @@ export function install(ctx: Context, client: Client) {
   void client.install({ signal: ctx.signal }).catch((cause: unknown) => requestFailed(ctx, cause))
 }
 
-/** Checks live and reports the result; downloading and installing wait for their own buttons. */
+/** Checks live and reports the result; the download runs in the background and installing waits for its button. */
 export async function check(ctx: Context, client: Client) {
   const state = await client.check({ signal: ctx.signal }).catch((cause: unknown) => requestFailed(ctx, cause))
 
@@ -44,7 +44,7 @@ export async function check(ctx: Context, client: Client) {
   }
 }
 
-/** Downloads the offered release and leaves it staged for the install action. */
+/** Downloads the release found by a check and leaves it staged for the install action. */
 async function stage(ctx: Context, client: Client) {
   const state = await client
     .download({ signal: ctx.signal })

@@ -3,7 +3,7 @@ import { Effect, Exit, Scope } from "effect"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { MenubarItem, type MainSetup } from "../sdk/main"
-import { AutoInstall, Updater } from "./contract"
+import { Updater } from "./contract"
 import type definition from "./index"
 import { logContext } from "./log"
 import { make } from "./machine"
@@ -20,7 +20,6 @@ const setup: MainSetup<typeof definition> = async (ctx) => {
   const runPromise = Effect.runPromiseWith(context)
   const runFork = Effect.runForkWith(context)
   const ready = ctx.stores.ready
-  const autoInstall = ctx.stores.autoInstall
 
   // electron-updater loads only in packaged builds that update, after the first window is up.
   const platform = enabled
@@ -47,7 +46,6 @@ const setup: MainSetup<typeof definition> = async (ctx) => {
         set: (value) => Effect.sync(() => ready.set(value)),
         clear: Effect.sync(() => ready.set(null)),
       },
-      autoInstall: () => autoInstall.value.enabled,
       changed: () => publish.changed(),
     }).pipe(Scope.provide(scope)),
   )
@@ -59,17 +57,10 @@ const setup: MainSetup<typeof definition> = async (ctx) => {
     install: () => runPromise(updater.install),
   })
 
-  const autoProvider = ctx.provide(AutoInstall, {
-    state: () => autoInstall.value.enabled,
-    set: (enabled) => {
-      autoInstall.set({ enabled })
-      autoProvider.changed()
-    },
-  })
-
   publish.changed = () => provider.changed()
 
-  // A menu check reports what it found; the download and the restart each wait for a confirmation here.
+  // A menu check reports what it found; the download runs in the background, and only the restart waits for a
+  // confirmation here.
   const confirmInstall = (version: string) =>
     Effect.gen(function* () {
       const answer = yield* promise(() =>
@@ -113,26 +104,8 @@ const setup: MainSetup<typeof definition> = async (ctx) => {
       return
     }
 
-    if (state.status === "available") {
-      const answer = yield* promise(() =>
-        dialog.showMessageBox({
-          type: "info",
-          message: ctx.t("dialog.available.message", { version: state.version }),
-          title: ctx.t("dialog.available.title"),
-          buttons: [ctx.t("dialog.download"), ctx.t("dialog.later")],
-          defaultId: 0,
-          cancelId: 1,
-        }),
-      )
-
-      if (answer.response !== 0) return
-
-      const staged = yield* updater.download
-
-      if (staged.status === "ready") yield* confirmInstall(staged.version)
-
-      return
-    }
+    // A release found by a manual check downloads silently; the Update button appears when it is ready.
+    if (state.status === "available" || state.status === "downloading") return
 
     if (state.status === "ready" || state.status === "download-required") {
       yield* confirmInstall(state.version)

@@ -1,21 +1,17 @@
-import { createMemo, createSignal, For, Show, type Accessor, type JSX } from "solid-js"
+import { createMemo, createSignal, For, Show, type JSX } from "solid-js"
 import { Button } from "@elhadry/ui/button"
 import { Switch } from "@elhadry/ui/switch"
-import { showToast } from "@elhadry/ui/toast"
-import { createLatest, useExtension, type IpcClient, type Live } from "../sdk"
+import { createLatest, useExtension } from "../sdk"
 import { updaterAction } from "./action"
-import { AutoInstall, type UpdaterState } from "./contract"
+import type { UpdaterState } from "./contract"
 import type definition from "./index"
 import { fetchReleases, isNewerVersion } from "./releases"
 
-type AutoClient = IpcClient<typeof AutoInstall.spec>
-
 export default function UpdatesSection(props: {
   state: () => UpdaterState | undefined
-  autoInstall: Accessor<Live<AutoClient>>
   /** Runs the action the latest-release card offers, such as download or install. */
   run: () => void
-  /** Checks for updates and reports the result; downloading and installing wait for their own buttons. */
+  /** Checks for updates and reports the result; the download runs in the background. */
   check: () => void
 }) {
   const ctx = useExtension<typeof definition>()
@@ -35,12 +31,6 @@ export default function UpdatesSection(props: {
   // The published releases change only when a release ships, so the page reads them once and keeps the answer.
   const history = createLatest(ctx.uses.updater, (_client, signal) => fetchReleases(signal))
 
-  const auto = () => {
-    const live = props.autoInstall()
-
-    return live.status === "active" ? live.value : undefined
-  }
-
   const published = () => history.latest ?? []
 
   const latest = () => published()[0]
@@ -58,8 +48,11 @@ export default function UpdatesSection(props: {
 
   // The version the card speaks about: the release the updater offers, else the installed build when the page has no
   // offer yet, else the newest published release only when it is newer. A published release never reads as installed.
+  // A background download is deliberately invisible, so the card keeps showing the installed version until it is ready.
   const offeredVersion = () => {
     const current = props.state()
+
+    if (current?.status === "available" || current?.status === "downloading") return installedVersion()
 
     if (current && "version" in current) return current.version
 
@@ -102,12 +95,11 @@ export default function UpdatesSection(props: {
     switch (current.status) {
       case "checking":
         return ctx.t("latest.checking")
+      // A release found by the check starts downloading at once, and the transfer stays silent, so both states read as
+      // current until the Update button appears.
       case "available":
-        return ctx.t("latest.available", { version: current.version })
       case "downloading":
-        return current.progress === undefined
-          ? ctx.t("latest.downloading", { version: current.version })
-          : ctx.t("latest.downloadingProgress", { version: current.version, progress: current.progress })
+        return ctx.t("latest.current")
       case "ready":
         return ctx.t("latest.ready", { version: current.version })
       case "installing":
@@ -167,24 +159,6 @@ export default function UpdatesSection(props: {
                     {ctx.t(action().label, action().params)}
                   </Button>
                 </Show>
-              </Row>
-            </div>
-
-            <div data-action="settings-auto-install">
-              <Row title={ctx.t("auto.title")} description={ctx.t("auto.description")}>
-                <Switch
-                  hideLabel
-                  checked={auto()?.state() === true}
-                  disabled={!auto() || auto()?.state() === undefined}
-                  onChange={(enabled) => {
-                    const client = auto()
-
-                    if (!client) return
-                    void client.set(enabled).catch(() => showToast({ title: ctx.t("common.requestFailed") }))
-                  }}
-                >
-                  {ctx.t("auto.title")}
-                </Switch>
               </Row>
             </div>
 

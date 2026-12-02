@@ -10,7 +10,6 @@ const setup: Setup<typeof definition> = (ctx) => {
 
   if (!ctx.desktop) return
   const updater = ctx.uses.updater
-  const autoInstall = ctx.uses.autoInstall
 
   const state = () => {
     const live = updater()
@@ -48,28 +47,23 @@ const setup: Setup<typeof definition> = (ctx) => {
 
     if (!current) return
 
-    // The pill follows the whole update flow, so its label and title stay visible while it downloads too.
+    // The background download stays invisible. The pill appears only when a button can act: Update now, an external
+    // installer, or the short installing handoff.
     if (
-      current.status !== "available" &&
       current.status !== "ready" &&
       current.status !== "download-required" &&
-      current.status !== "downloading" &&
       current.status !== "installing"
     )
       return
 
     const action = updaterAction(current)
-    const progress = current.status === "downloading" ? (current.progress ?? 0) : undefined
-    const detail = current.status === "downloading" ? transferDetail(ctx, current) : undefined
     const run = action.run
 
     return {
       id: "update",
       label: ctx.t("status.label"),
       title: ctx.t(action.label, action.params),
-      detail,
       busy: current.status === "installing",
-      progress,
       run: run ? () => act(run) : undefined,
     }
   })
@@ -90,7 +84,6 @@ const setup: Setup<typeof definition> = (ctx) => {
           description: ctx.t("current.description", { version: ctx.build.version }),
         },
         { id: "settings-latest-release", title: ctx.t("latest.title"), description: ctx.t("latest.published") },
-        { id: "settings-auto-install", title: ctx.t("auto.title"), description: ctx.t("auto.description") },
         { id: "settings-release-notes", title: ctx.t("releaseNotes.title") },
         { id: "settings-check-updates", title: ctx.t("check.title") },
       ]
@@ -99,7 +92,6 @@ const setup: Setup<typeof definition> = (ctx) => {
       <Suspense>
         <Section
           state={state}
-          autoInstall={autoInstall}
           run={() => {
             const run = updaterAction(state()).run
 
@@ -123,39 +115,6 @@ const setup: Setup<typeof definition> = (ctx) => {
   // Beta builds answer the app menu's Check for Updates in the focused window instead of a native dialog. The
   // listener ends with the generation of the main side that sends it.
   createKeyed(updater, (client) => void client.on("check", () => act("check")))
-}
-
-/** Download size and speed shown beside the titlebar label while an update transfers. */
-function transferDetail(ctx: SetupContext<typeof definition>, state: Extract<UpdaterState, { status: "downloading" }>) {
-  if (state.transferred === undefined || state.total === undefined || state.total <= 0) return
-
-  const locale = ctx.locale.locale()
-
-  const size = ctx.t("transfer.size", {
-    transferred: formatBytes(locale, state.transferred),
-    total: formatBytes(locale, state.total),
-  })
-
-  if (state.bytesPerSecond === undefined || state.bytesPerSecond <= 0) return size
-
-  return ctx.t("transfer.detail", {
-    size,
-    speed: ctx.t("transfer.speed", { speed: formatBytes(locale, state.bytesPerSecond) }),
-  })
-}
-
-function formatBytes(locale: string, bytes: number) {
-  const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const
-  const index = bytes > 0 ? Math.min(units.length - 1, Math.floor(Math.log10(bytes) / 3)) : 0
-  const value = bytes / 1000 ** index
-
-  return new Intl.NumberFormat(locale, {
-    style: "unit",
-    unit: units.at(index) ?? "byte",
-    // "short" bytes render as the singular "byte"; the long form pluralizes correctly.
-    unitDisplay: index === 0 ? "long" : "short",
-    maximumFractionDigits: value >= 100 || index === 0 ? 0 : 1,
-  }).format(value)
 }
 
 /**
