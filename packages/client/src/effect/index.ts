@@ -4,7 +4,7 @@ import type { Effect } from "effect"
 import type { OpenCode } from "./client.js"
 
 export * from "./generated/index"
-export { OpenCode } from "./client.js"
+export { OpenCode, OpenCode as Elhadry } from "./client.js"
 export type {
   AgentApi,
   AppApi,
@@ -50,5 +50,6 @@ export { SessionMessage } from "@elhadry/schema/session-message"
 export { Skill } from "@elhadry/schema/skill"
 export { Prompt } from "@elhadry/schema/prompt"
 export { PromptInput } from "@elhadry/schema/prompt-input"
-export type { OpenCodeEvent } from "@elhadry/protocol/groups/event"
+export type { OpenCodeEvent, OpenCodeEvent as ElhadryEvent } from "@elhadry/protocol/groups/event"
 export type OpenCodeClient = Effect.Success<ReturnType<typeof OpenCode.make>>
+export type ElhadryClient = OpenCodeClient

@@ -1,3 +1,4 @@
+export * as ElhadryWorkerd from "./workerd"
 export * as OpenCodeWorkerd from "./workerd"
 
 import { WorkerdProfile } from "./internal/workerd"

@@ -476,6 +476,9 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
   return { server, pty: transport.pty, push }
 }
 
+/** The Elhadry name for the mock server used by the test guides. */
+export const mockElhadryServer = mockOpenCodeServer
+
 // Answers every Location-scoped request for `directory` as the server does once that folder is deleted.
 export function mockMissingLocation(page: Page, directory: string) {
   return page.route(

@@ -100,3 +100,8 @@ export type OpenCodeEvent = typeof OpenCodeEvent.Type
 export type OpenCodeEventEncoded = typeof OpenCodeEvent.Encoded
 export const isOpenCodeEvent = (event: { readonly type: string }): event is OpenCodeEvent =>
   event.type === "server.connected" || EventManifest.isServer(event) || event.type.startsWith("rpc.")
+
+export const ElhadryEvent = OpenCodeEvent
+export type ElhadryEvent = typeof ElhadryEvent.Type
+export type ElhadryEventEncoded = typeof ElhadryEvent.Encoded
+export const isElhadryEvent = isOpenCodeEvent
