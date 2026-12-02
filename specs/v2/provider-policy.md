@@ -16,7 +16,7 @@ action:   tool.use
 resource: <permission action>:<resource>, such as shell:sudo * or edit:*.env
 
 action:   integration.connect
-resource: integration ID, such as opencode, anthropic, or https://ai.acme.com
+resource: integration ID, such as elhadry, anthropic, or https://ai.acme.com
 
 action:   integration.use
 resource: <integration ID>#<account>, or the bare integration ID without an account
@@ -212,7 +212,7 @@ Result:
 provider.use / openai -> deny
 ```
 
-The relative policy precedence of direct project files and `.opencode` files is intentionally deferred until `.opencode` configuration is reviewed.
+The relative policy precedence of direct project files and `.elhadry` files is intentionally deferred until `.elhadry` configuration is reviewed.
 
 ## Organization-Managed Policy
 
@@ -228,11 +228,11 @@ The Elhadry Console compiles a workspace's Providers and Tools policies into sta
 
 ```jsonc
 {
-  "providers": { "opencode": {} },
+  "providers": { "elhadry": {} },
   "experimental": {
     "policies": [
       { "action": "provider.use", "resource": "*", "effect": "deny" },
-      { "action": "provider.use", "resource": "opencode", "effect": "allow" },
+      { "action": "provider.use", "resource": "elhadry", "effect": "allow" },
       { "action": "tool.use", "resource": "shell:sudo *", "effect": "deny" },
     ],
   },
@@ -241,8 +241,8 @@ The Elhadry Console compiles a workspace's Providers and Tools policies into sta
 
 - `experimental` is omitted when the caller has no statements; omission and an empty array are equivalent.
 - The list is per caller and its order is significant. The client stores it exactly as received; it never reorders, dedupes, or normalizes statements.
-- Every request the Console plugin makes, this fetch and the token refresh included, carries the `User-Agent` `opencode/<channel>/<version>/<app>`. The Console reads it to tell which Elhadry Agent a member runs and whether it evaluates the statements it is being sent; older builds that drop them are otherwise indistinguishable from ones that enforce.
-- `ManagedPolicy` (`packages/core/src/managed-policy.ts`) is the process-global home for the current statements and the organization name. The Console plugin (`opencode.provider.opencode`) writes it whenever its config snapshot is applied; the policy plugin reads it synchronously when evaluating.
+- Every request the Console plugin makes, this fetch and the token refresh included, carries the `User-Agent` `elhadry/<channel>/<version>/<app>`. The Console reads it to tell which Elhadry Agent a member runs and whether it evaluates the statements it is being sent; older builds that drop them are otherwise indistinguishable from ones that enforce.
+- `ManagedPolicy` (`packages/core/src/managed-policy.ts`) is the process-global home for the current statements and the organization name. The Console plugin (`elhadry.provider.elhadry`) writes it whenever its config snapshot is applied; the policy plugin reads it synchronously when evaluating.
 - Statements ride on the Console plugin's snapshot, so they follow the connection: a credential switch replaces them, and a disconnect or a 404 from the Console clears them. Statements from different connections never merge.
 - Freshness is the snapshot's freshness: the next poll (about one minute) or the next credential switch.
 
@@ -258,7 +258,7 @@ When the deciding `tool.use` statement is organization-managed, the denial reads
 
 Plugins must not be allowed to add, remove, or override policy statements. Plugins can contribute functionality or configured providers; policy determines whether Elhadry Agent permits an operation through its managed execution paths.
 
-Plugin `remove` operations in config ignore `opencode.config.policy` and `opencode.provider.opencode`, whatever the selector (`-*`, `-opencode.*`, or the exact ID). Otherwise a repository could switch off enforcement or the fetch that delivers organization statements.
+Plugin `remove` operations in config ignore `elhadry.config.policy` and `elhadry.provider.elhadry`, whatever the selector (`-*`, `-elhadry.*`, or the exact ID). Otherwise a repository could switch off enforcement or the fetch that delivers organization statements.
 
 Provider policy is not a full sandbox for executable plugins. A denied provider must not be usable through the normal provider/model path, but arbitrary plugin code requires separate governance if that becomes a compliance requirement.
 

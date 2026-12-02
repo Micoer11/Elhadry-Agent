@@ -16,9 +16,9 @@ The Promise root remains structural and has no Core or Effect runtime dependency
 Effect consumers construct canonical decoded inputs:
 
 ```ts
-import { AbsolutePath, Location, OpenCode, Prompt } from "@elhadry/client/effect"
+import { AbsolutePath, Location, Elhadry, Prompt } from "@elhadry/client/effect"
 
-const client = yield * OpenCode.make({ baseUrl: "https://elhadry.example" })
+const client = yield * Elhadry.make({ baseUrl: "https://elhadry.example" })
 yield *
   client.sessions.create({
     location: Location.Ref.make({ directory: AbsolutePath.make("/workspace") }),

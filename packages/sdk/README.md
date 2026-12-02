@@ -3,9 +3,9 @@
 In-process Elhadry Agent host for Promise and Effect applications. The SDK executes Server's assembled HTTP router in memory, opening no listener and adding no network hop.
 
 ```ts
-import { OpenCode } from "@elhadry/sdk"
+import { Elhadry } from "@elhadry/sdk"
 
-await using elhadry = await OpenCode.create()
+await using elhadry = await Elhadry.create()
 const session = await elhadry.sessions.create({
   location: { directory: "/workspace" },
 })
@@ -18,7 +18,7 @@ The Promise API uses the same values, errors, request options, and `AsyncIterabl
 Embedded hosts are silent by default. Set `log` to receive structured log entries:
 
 ```ts
-await using elhadry = await OpenCode.create({
+await using elhadry = await Elhadry.create({
   log: {
     level: "warn",
     emit: (entry) => console.error(entry.message, entry.attributes, entry.cause),
@@ -33,11 +33,11 @@ await using elhadry = await OpenCode.create({
 Use `instances` when Sessions in the same directory need different application plugins. The application selects a stable key from Session metadata; the SDK constructs and caches an instance for that key and the Session's current Location.
 
 ```ts
-import { OpenCode } from "@elhadry/sdk"
+import { Elhadry } from "@elhadry/sdk"
 import { threads } from "./threads"
 import { slackPlugin } from "./slack-plugin"
 
-await using elhadry = await OpenCode.create({
+await using elhadry = await Elhadry.create({
   database: { path: "./sessions.db" },
   instances: {
     key(session) {
@@ -80,15 +80,15 @@ Promise plugin resources should be acquired in `setup` and released by its clean
 Use the Workerd entrypoint inside a Cloudflare Durable Object. Hold one host for the lifetime of the object instance rather than creating one per request.
 
 ```ts
-import { OpenCodeWorkerd } from "@elhadry/sdk/workerd"
+import { ElhadryWorkerd } from "@elhadry/sdk/workerd"
 import myPlugin from "./my-plugin"
 
-export class OpenCodeDO {
-  private readonly elhadry: Promise<OpenCodeWorkerd.Interface>
+export class ElhadryDO {
+  private readonly elhadry: Promise<ElhadryWorkerd.Interface>
 
   constructor(state: DurableObjectState) {
     this.elhadry = state.blockConcurrencyWhile(() =>
-      OpenCodeWorkerd.create({
+      ElhadryWorkerd.create({
         storage: state.storage,
         config: { default_agent: "build" },
         plugins: [myPlugin],
@@ -110,24 +110,24 @@ export class OpenCodeDO {
 The Effect-native API remains available from `@elhadry/sdk/effect`:
 
 ```ts
-import { OpenCode } from "@elhadry/sdk/effect"
+import { Elhadry } from "@elhadry/sdk/effect"
 
-const elhadry = yield * OpenCode.create()
+const elhadry = yield * Elhadry.create()
 const session = yield * elhadry.sessions.get({ sessionID })
 ```
 
 The Effect Workerd entrypoint is `@elhadry/sdk/workerd/effect`.
 
-Effect configuration uses the same keys and lifetime rules, with canonical `Session.Info` values and an Effect-returning factory. `configure` may require services; `OpenCode.create` and `OpenCode.layer` carry those requirements, so the application satisfies them where it builds the SDK, as with any other Effect callback:
+Effect configuration uses the same keys and lifetime rules, with canonical `Session.Info` values and an Effect-returning factory. `configure` may require services; `Elhadry.create` and `Elhadry.layer` carry those requirements, so the application satisfies them where it builds the SDK, as with any other Effect callback:
 
 ```ts
-import { OpenCode } from "@elhadry/sdk/effect"
+import { Elhadry } from "@elhadry/sdk/effect"
 import { Effect, Layer, Schema } from "effect"
 import { Threads } from "./threads-effect"
 import { slackPlugin } from "./slack-plugin-effect"
 
 const threadMetadata = Schema.decodeUnknownSync(Schema.Struct({ threadID: Schema.String }))
-const elhadry = OpenCode.layer({
+const elhadry = Elhadry.layer({
   database: { path: "./sessions.db" },
   instances: {
     key: (session) => threadMetadata(session.metadata).threadID,
@@ -140,4 +140,4 @@ const elhadry = OpenCode.layer({
 }).pipe(Layer.provide(Threads.layer))
 ```
 
-Resources acquired in `configure` still belong to the instance, not to the Scope the SDK was built in. Both Workerd entrypoints also accept `instances`. The public `OpenCode.InstanceOptions` and `OpenCode.InstanceConfiguration` types describe the corresponding Promise or Effect callbacks.
+Resources acquired in `configure` still belong to the instance, not to the Scope the SDK was built in. Both Workerd entrypoints also accept `instances`. The public `Elhadry.InstanceOptions` and `Elhadry.InstanceConfiguration` types describe the corresponding Promise or Effect callbacks.

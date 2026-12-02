@@ -34,7 +34,7 @@ terminal providers, or other CLI behavior, read `cli/index.md` from the `docs` s
 CLI and TUI preferences are separate from Elhadry Agent's server and project
 configuration. They live in the global `~/.config/elhadry/cli.json`, or
 `$XDG_CONFIG_HOME/elhadry/cli.json` when `XDG_CONFIG_HOME` is set. There is no
-project-local CLI configuration. Set `OPENCODE_CLI_CONFIG_CONTENT` to merge
+project-local CLI configuration. Set `ELHADRY_CLI_CONFIG_CONTENT` to merge
 inline JSON over the global settings. Most preferences can also be changed from
 the TUI by pressing `Ctrl+P` and selecting **Open settings**.
 
@@ -286,7 +286,7 @@ problem belongs to the client, the shared server, or one project.
 - Inspect `~/.local/share/elhadry/log/elhadry.log`. Filter `role=cli` for
   client startup and `role=server` for sessions, providers, plugins,
   permissions, and tools.
-- Run one reproduction with `OPENCODE_LOG_LEVEL=DEBUG` when normal logs are not
+- Run one reproduction with `ELHADRY_LOG_LEVEL=DEBUG` when normal logs are not
   sufficient.
 - Do not delete or edit the database, service registration, or service config
   while diagnosing a problem. Back up persistent data before inspecting it

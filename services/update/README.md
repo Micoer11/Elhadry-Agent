@@ -21,7 +21,7 @@ curl 'https://elhadry.ai/update/api/beta/desktop/elhadry/latest-mac.yml'
 
 Use `latest.yml` for Windows, `latest-mac.yml` for macOS, `latest-linux.yml` for Linux x64,
 and `latest-linux-arm64.yml` for Linux ARM64. The distribution selects the stored download
-URLs (`elhadry` or `github`; legacy `opencode` records still resolve). Each manifest includes the selected artifact's version,
+URLs (`elhadry` or `github`; legacy `elhadry` records still resolve). Each manifest includes the selected artifact's version,
 file URLs, SHA-512 checksums, sizes, and release date. Existing minimum-version selection
 and `current`/User-Agent handling also apply to these feeds.
 
@@ -61,7 +61,7 @@ still lets you clear one.
 
 Clients send their running version as `?current=<version>` and use the CLI's default
 `User-Agent: elhadry/<channel>/<version>/cli`. When `current` is absent, the service
-parses that User-Agent or the legacy `opencode/<version>` format.
+parses that User-Agent or the legacy `elhadry/<version>` format.
 The caller's channel comes from the default User-Agent, or from a preview version
 such as `0.0.0-beta-18955` when that channel is absent. If an identified caller channel
 differs from the requested channel, the service serves the active release without

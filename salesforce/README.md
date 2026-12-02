@@ -24,8 +24,8 @@ changes prepared for the connected Elhadry Console org.
 From this directory, deployment uses the existing Salesforce CLI authentication:
 
 ```sh
-sf project deploy start --source-dir force-app --target-org opencode --wait 10
-sf org assign permset --name Console_Account_Sync --target-org opencode
+sf project deploy start --source-dir force-app --target-org elhadry --wait 10
+sf org assign permset --name Console_Account_Sync --target-org elhadry
 ```
 
 The Console writes these fields when someone signs up. Enterprise inquiry Leads from

@@ -290,14 +290,14 @@ import {
   CloudflareAIGateway,
   CloudflareWorkersAI,
   DigitalOcean,
-  OpenCode,
+  Elhadry,
   OpenRouter,
   TypeSafeAI,
   VercelAIGateway,
 } from "@elhadry/ai/providers"
 
 TypeSafeAI.configure().decision("jev-latest")
-OpenCode.configure().decision("jev-1.13")
+Elhadry.configure().decision("jev-1.13")
 OpenRouter.configure().decision("typesafe/jev-1.13")
 VercelAIGateway.configure().decision("typesafe-ai/jev")
 Baseten.configure().decision("decision-models/baseten-elephant-9b-latest")
@@ -306,7 +306,7 @@ CloudflareWorkersAI.configure({ accountId }).decision("@cf/cloudflare/clef")
 CloudflareAIGateway.configure({ accountId }).decision("typesafe/jev")
 ```
 
-OpenAI and Vercel AI Gateway use OpenAI's `/v1/decisions` API. TypeSafe, OpenCode, OpenRouter, Baseten and
+OpenAI and Vercel AI Gateway use OpenAI's `/v1/decisions` API. TypeSafe, Elhadry, OpenRouter, Baseten and
 DigitalOcean use System One (`/systemone`), and Cloudflare sends the System One body through `/ai/run`.
 
 ## Alibaba Cloud Model Studio

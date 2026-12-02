@@ -7,18 +7,18 @@ An opt-in Elhadry Agent plugin that registers Figma's remote MCP server and offi
 Install directly from Git:
 
 ```sh
-elhadry plugin add 'git+https://github.com/anomalyco/opencode.git#path:packages/plugins/figma'
+elhadry plugin add 'git+https://github.com/Micoer11/Elhadry-Agent.git#path:packages/plugins/figma'
 ```
 
 The URL selects the Figma directory and uses the repository's default branch, so no explicit branch name is needed. Installation is Git-only.
 
 The plugin exports `index.ts` directly. There is no build step or installation hook.
 
-For local development, add the directory to `plugins` in the project's `opencode.jsonc`:
+For local development, add the directory to `plugins` in the project's `elhadry.jsonc`:
 
 ```jsonc
 {
-  "$schema": "https://opencode.ai/config.json",
+  "$schema": "https://elhadry.ai/config.json",
   "plugins": ["./packages/plugins/figma"],
 }
 ```
@@ -60,7 +60,7 @@ Sync never runs automatically during installation, plugin startup, typechecking,
 ## Remove
 
 ```sh
-elhadry plugin remove 'git+https://github.com/anomalyco/opencode.git#path:packages/plugins/figma'
+elhadry plugin remove 'git+https://github.com/Micoer11/Elhadry-Agent.git#path:packages/plugins/figma'
 ```
 
 If you installed with a different Git specification, pass that same specification to remove it. An independently configured `mcp.servers.figma` entry remains unaffected.

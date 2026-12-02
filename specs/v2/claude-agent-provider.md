@@ -14,7 +14,7 @@ The provider is called "Claude Agent", with the ID `claude-agent`. The SDK's [br
 
 ### Login
 
-- Elhadry Agent runs the user's own `claude`, found on `PATH` or set with `OPENCODE_CLAUDE_PATH`. It only uses the public SDK. It never sits between Claude Code and Anthropic or changes Claude Code's requests.
+- Elhadry Agent runs the user's own `claude`, found on `PATH` or set with `ELHADRY_CLAUDE_PATH`. It only uses the public SDK. It never sits between Claude Code and Anthropic or changes Claude Code's requests.
 - Elhadry Agent never reads Claude Code's saved login. Users sign in with `claude` in their terminal. `/connect` only records that they chose this login method.
 - Any existing login works: a subscription, an API key or a cloud account.
 
@@ -35,7 +35,7 @@ The provider is called "Claude Agent", with the ID `claude-agent`. The SDK's [br
 - When Claude calls a tool, the plugin holds the call. Elhadry Agent runs it like any other model's tool call, including permission prompts, then sends the result back to Claude.
 - Why: the history looks the same whichever model wrote it, so switching between Claude and other models works. There is also only one permission system.
 - If Elhadry Agent's tools cannot be given to Claude, the request fails. It never falls back to Claude Code's tools.
-- If Claude calls a tool that was not offered, such as `glob` without the `mcp__opencode__` prefix, Claude Code answers with its own `No such tool available` error and Claude carries on. The plugin ignores the call, so it never reaches Elhadry Agent and does not end the step.
+- If Claude calls a tool that was not offered, such as `glob` without the `mcp__elhadry__` prefix, Claude Code answers with its own `No such tool available` error and Claude carries on. The plugin ignores the call, so it never reaches Elhadry Agent and does not end the step.
 - When the list of tools changes, the Claude process restarts, because the SDK cannot swap tools while running.
 - Claude Code's plan mode is not used. Elhadry Agent's Plan agent works as it does for other models, through its permissions and reminder messages.
 
@@ -57,7 +57,7 @@ We also clear three variables a user might have set in their shell. `CLAUDE_CODE
 
 ### Set by Elhadry Agent
 
-- The path to `claude` (`OPENCODE_CLAUDE_PATH`, or `claude` on `PATH`), and the session's folder
+- The path to `claude` (`ELHADRY_CLAUDE_PATH`, or `claude` on `PATH`), and the session's folder
 - The model and effort chosen in Elhadry Agent.
 - The system prompt described above
 - Elhadry Agent's tools, as the only tools Claude may use. Anything else is refused without asking.
@@ -134,7 +134,7 @@ Users can configure the `claude-agent` provider and its models in Elhadry Agent 
 - Installing the SDK also downloads its own copy of `claude` (about 270 MB unpacked). We never run it. It is cached locally and on Linux and macOS CI, but Windows CI downloads it on every run. The Elhadry Agent binary only includes the SDK's code.
 - The provider is skipped where Elhadry Agent cannot start local programs, such as hosted Elhadry Agent and remote workspaces. A stub lets hosted builds work without the SDK.
 - It is registered before Elhadry Agent's fallback for unknown providers (issue #42788).
-- There are no plugin options. `OPENCODE_CLAUDE_PATH` picks which `claude` to run.
+- There are no plugin options. `ELHADRY_CLAUDE_PATH` picks which `claude` to run.
 
 ## Testing
 

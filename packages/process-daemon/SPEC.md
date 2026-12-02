@@ -109,9 +109,9 @@ when it changes; an OSC change hidden behind a user title publishes nothing.
 
 ## Failure Boundary
 
-Losing the owning server connection stops `opencode-pty` and its terminals.
+Losing the owning server connection stops `elhadry-pty` and its terminals.
 An explicitly prepared restart handoff allows a replacement server to claim
-the same daemon before a fixed deadline. If `opencode-pty` itself dies, its
+the same daemon before a fixed deadline. If `elhadry-pty` itself dies, its
 terminals may die; live replacement of the daemon is not supported.
 
 ## Persistent Service Boundary

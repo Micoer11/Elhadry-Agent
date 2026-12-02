@@ -15,7 +15,7 @@ This extension requires the [Elhadry Agent CLI](https://elhadry.ai) to be instal
 
 ## Support
 
-This is an early release. If you encounter issues or have feedback, please create an issue at https://github.com/anomalyco/opencode/issues.
+This is an early release. If you encounter issues or have feedback, please create an issue at https://github.com/Micoer11/Elhadry-Agent/issues.
 
 ## Development
 

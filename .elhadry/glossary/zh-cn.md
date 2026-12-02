@@ -2,7 +2,7 @@
 
 ## Sources
 
-- PR #13942: https://github.com/anomalyco/opencode/pull/13942
+- PR #13942: https://github.com/Micoer11/Elhadry-Agent/pull/13942
 
 ## Do Not Translate (Locale Additions)
 
@@ -38,5 +38,5 @@ These are preferred terms for docs/UI prose and may evolve.
 
 ## Avoid
 
-- Avoid `opencode` in prose when referring to the product name; use `Elhadry Agent`
+- Avoid `elhadry` in prose when referring to the product name; use `Elhadry Agent`
 - Avoid mixing alternative terms for the same concept across docs when a preferred term is already established

@@ -1,6 +1,6 @@
-# opencode-pty
+# elhadry-pty
 
-Moved from [anomalyco/opencode-pty](https://github.com/anomalyco/opencode-pty)
+Moved from [Micoer11/Elhadry-Agent](https://github.com/Micoer11/Elhadry-Agent)
 (at 443945a, v0.3.1). It lives in the Elhadry Agent monorepo at
 `packages/process-daemon`; run the commands below from that directory.
 
@@ -17,7 +17,7 @@ terminals. Observer commands connect to an existing daemon without taking owners
 The service uses a private authenticated local byte stream (Unix socket or Windows
 named pipe) and an atomic registration file.
 
-Integrations launch `opencode-pty daemon --name NAME [--runtime-dir DIR]` (protocol 7).
+Integrations launch `elhadry-pty daemon --name NAME [--runtime-dir DIR]` (protocol 7).
 The server must claim the daemon within 5 seconds by sending the authenticated
 framed envelope `{"token":"...","request":{"op":"own","instance_id":"..."}}`.
 The response is `{"type":"owned"}`; that connection stays open as the sole
@@ -44,14 +44,14 @@ directory, `${XDG_STATE_HOME:-~/.local/state}/elhadry/pty`. Names are a single
 path component of letters, digits, `.`, `_`, or `-`. The registration
 (`service.json`) and lock (`service.lock`) live in that directory. They only
 default to a temporary directory when no home directory exists, because macOS deletes unaccessed regular files
-there after three days. The socket defaults to `/tmp/opencode-pty-<uid>/` to fit
+there after three days. The socket defaults to `/tmp/elhadry-pty-<uid>/` to fit
 socket path limits; temporary cleaners skip sockets. A stopping daemon removes
 its own files and runtime directory, and a starting daemon removes abandoned
 sibling runtime directories older than ten minutes.
 
-On Unix, set `OPENCODE_PTY_SOCKET_DIR` to use a different socket directory. The
+On Unix, set `ELHADRY_PTY_SOCKET_DIR` to use a different socket directory. The
 value must be an absolute path without `..` components. Sockets go in an
-`opencode-pty-<uid>` child of that directory, which gets the existing ownership
+`elhadry-pty-<uid>` child of that directory, which gets the existing ownership
 and symlink checks and mode `0700`; the directory itself is left unchanged.
 Socket path length limits still apply. Registration and lock files continue to
 use the runtime directory.
@@ -72,7 +72,7 @@ polls every 25 ms.
 
 The Windows named-pipe backend keeps protocol 7 and the registration fields
 `instance_id`, `pid`, `protocol`, `socket`, `token`, and `features`. Treat `socket` as an opaque
-local endpoint: on Windows it is `\\.\pipe\opencode-pty-<instance_id>`, not a
+local endpoint: on Windows it is `\\.\pipe\elhadry-pty-<instance_id>`, not a
 filesystem socket. A random per-instance name, exclusive first pipe instance,
 current-user access control, and rejection of remote clients protect the endpoint;
 the private registration file remains the discovery and authentication source.
@@ -92,7 +92,7 @@ it never calls the potentially unbounded `FlushFileBuffers`. Stopping acceptance
 retains a pipe instance until registration is removed, preventing namespace
 squatting during cleanup.
 
-On Windows, `opencode-pty daemon --name NAME [--runtime-dir DIR]` uses the same
+On Windows, `elhadry-pty daemon --name NAME [--runtime-dir DIR]` uses the same
 `DIR/NAME` runtime directory; the default `DIR` resolves through `XDG_STATE_HOME`
 or the user profile's `.local\state\elhadry\pty`, matching Elhadry Agent's state
 directory. The runtime directory must be absolute. Storage entries must not be
@@ -121,7 +121,7 @@ sending the token. Discard a connection after any read/write timeout.
 ## Architecture
 
 ```text
-opencode-pty process
+elhadry-pty process
 ├── atomic private service registration
 ├── authenticated framed IPC
 ├── terminal registry
@@ -299,7 +299,7 @@ stack-trace helper, which otherwise fails to compile for ARM64.
 The workflow runs on pull requests and pushes to `dev` that touch
 `packages/process-daemon`, independently of the release workflow.
 It checks formatting, builds the executable, runs all enabled tests, and checks
-`opencode-pty.exe --version`. It also copies the library test executable out of
+`elhadry-pty.exe --version`. It also copies the library test executable out of
 the build tree and runs it without Cargo's DLL search paths, verifying that
 libghostty is statically linked. It does not publish packages or releases.
 
@@ -349,16 +349,16 @@ forced-exit deadline does not prove that those worker threads were joined.
 The workflow can also be run manually against a branch:
 
 ```sh
-gh workflow run check-process-daemon.yml --repo anomalyco/opencode --ref BRANCH
-gh run list --repo anomalyco/opencode --workflow check-process-daemon.yml --branch BRANCH
-gh run view RUN_ID --repo anomalyco/opencode --log-failed
+gh workflow run check-process-daemon.yml --repo Micoer11/Elhadry-Agent --ref BRANCH
+gh run list --repo Micoer11/Elhadry-Agent --workflow check-process-daemon.yml --branch BRANCH
+gh run view RUN_ID --repo Micoer11/Elhadry-Agent --log-failed
 ```
 
 ## Releases
 
 Releases are built by
 [`.github/workflows/release-process-daemon.yml`](../../.github/workflows/release-process-daemon.yml)
-in anomalyco/opencode. To release version `X.Y.Z`:
+in Micoer11/Elhadry-Agent. To release version `X.Y.Z`:
 
 1. Bump `version` in `Cargo.toml` (and `Cargo.lock`), and `version` plus every
    `optionalDependencies` entry in `npm/package.json`, to `X.Y.Z`. The workflow
@@ -379,21 +379,21 @@ runtime), plus `SHA256SUMS`, a machine-readable `release-manifest.json`, and
 GitHub build-provenance attestations. Release builds force Ghostty's Zig code
 generation to its baseline CPU target so artifacts do not inherit
 instruction-set extensions from CI runners (Windows builds set
-`OPENCODE_ZIG_CPU=baseline`, since the Unix Zig wrapper is a shell script).
+`ELHADRY_ZIG_CPU=baseline`, since the Unix Zig wrapper is a shell script).
 Linux GNU artifacts support glibc 2.30 and newer.
 
-Tagged releases also publish `@opencode/pty` to npm with optional,
+Tagged releases also publish `@elhadry/pty` to npm with optional,
 platform-specific binary packages. Installing the npm package selects the native
-binary for the current platform (`opencode-pty.exe` on Windows) and exposes
+binary for the current platform (`elhadry-pty.exe` on Windows) and exposes
 its path as `binaryPath`:
 
 ```js
-import { binaryPath } from "@opencode/pty"
+import { binaryPath } from "@elhadry/pty"
 ```
 
 npm publishing uses trusted publishing with provenance. Each of the nine
-packages (`@opencode/pty` and the eight `@opencode/pty-<platform>`
-packages) must list anomalyco/opencode with workflow
+packages (`@elhadry/pty` and the eight `@elhadry/pty-<platform>`
+packages) must list Micoer11/Elhadry-Agent with workflow
 `release-process-daemon.yml` as its trusted publisher, with no environment
 (the release job does not use one).
 

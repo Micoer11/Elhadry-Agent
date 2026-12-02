@@ -2,7 +2,7 @@
 
 ## Sources
 
-- PR #9884: https://github.com/anomalyco/opencode/pull/9884
+- PR #9884: https://github.com/Micoer11/Elhadry-Agent/pull/9884
 
 ## Do Not Translate (Locale Additions)
 

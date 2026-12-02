@@ -1,13 +1,13 @@
 # Public Files
 
 Each environment has one R2 bucket, a Worker, and a `/files/*` route on its domain.
-The bucket and Worker names keep their original `opencode` prefix because they are
+The bucket and Worker names keep their original `elhadry` prefix because they are
 internal infrastructure identifiers; every public URL uses the Elhadry Agent domain.
 
 | Environment | Bucket and Worker           | Public URL                       |
 | ----------- | --------------------------- | -------------------------------- |
-| Development | `opencode-dev-files`        | `https://dev.elhadry.ai/files/` |
-| Production  | `opencode-production-files` | `https://elhadry.ai/files/`     |
+| Development | `elhadry-dev-files`        | `https://dev.elhadry.ai/files/` |
+| Production  | `elhadry-production-files` | `https://elhadry.ai/files/`     |
 
 The Worker removes `/files/` and URL-decodes the remaining path to obtain the R2
 object key. For example:
@@ -35,7 +35,7 @@ bun run deploy --env production
 ```
 
 The existing buckets are reused. For a fresh environment, create its bucket once
-with `bunx wrangler r2 bucket create opencode-<stage>-files` and add the matching
+with `bunx wrangler r2 bucket create elhadry-<stage>-files` and add the matching
 environment to `wrangler.jsonc`.
 
 `.github/workflows/deploy-files.yml` deploys development on every push to `dev`

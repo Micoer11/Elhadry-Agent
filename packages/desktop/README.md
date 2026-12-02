@@ -21,16 +21,16 @@ bun run build && bun run package
 Production builds require a prebuilt V2 CLI distribution. The release workflow supplies the artifact from the same run:
 
 ```bash
-OPENCODE_CHANNEL=prod OPENCODE_CLI_DIST=/absolute/path/to/packages/cli/dist bun run build
-OPENCODE_CHANNEL=prod bun run package
+ELHADRY_CHANNEL=prod ELHADRY_CLI_DIST=/absolute/path/to/packages/cli/dist bun run build
+ELHADRY_CHANNEL=prod bun run package
 ```
 
-Set `OPENCODE_CLI_TARGET` when packaging for a different architecture. The CLI is placed outside `app.asar` in the
+Set `ELHADRY_CLI_TARGET` when packaging for a different architecture. The CLI is placed outside `app.asar` in the
 application's resources directory, and packaging fails if it is missing.
 
 CLI preparation uses these channel rules:
 
-| Channel                                | Without `OPENCODE_CLI_DIST`    | With `OPENCODE_CLI_DIST`                      |
+| Channel                                | Without `ELHADRY_CLI_DIST`    | With `ELHADRY_CLI_DIST`                      |
 | -------------------------------------- | ------------------------------ | --------------------------------------------- |
 | `dev`, `local`, unset, or unrecognized | Download the dev CLI           | Download the dev CLI; ignore the distribution |
 | `beta`                                 | Download the beta CLI          | Copy the supplied CLI; fail if it is missing  |
@@ -38,7 +38,7 @@ CLI preparation uses these channel rules:
 
 `bun dev` is separate from packaging: it uses local renderer/server mode, the dev app identity, and the CLI source by
 default. `bun dev --download-server <version>` instead downloads that CLI version for local development. Neither path
-requires `OPENCODE_CLI_DIST` or runs the production prebuild.
+requires `ELHADRY_CLI_DIST` or runs the production prebuild.
 
 ## Beta channel
 
@@ -53,7 +53,7 @@ from `dev`. Install it from `https://elhadry.ai/download/beta/<platform>`, for e
 renderer going idle, so dev-server and bundling costs are not part of the numbers.
 
 ```bash
-OPENCODE_CHANNEL=dev bun run build && bunx electron-builder --win --dir --config electron-builder.config.ts
+ELHADRY_CHANNEL=dev bun run build && bunx electron-builder --win --dir --config electron-builder.config.ts
 bun run bench:startup -- --runs 5                                  # warm service (started once, reused by every launch)
 bun run bench:startup -- --runs 5 --compare dist/other/Elhadry Agent\ Dev.exe   # A/B: alternate launches of two builds
 bun run bench:startup -- --service cold                            # each launch spawns the service
@@ -63,7 +63,7 @@ bun run bench:startup -- --seed "%APPDATA%\ai.elhadry.desktop.dev"   # restore t
 ```
 
 The app runs in an isolated home (`%TEMP%\elhadry-bench-startup`): its own `%APPDATA%`, XDG directories, Elhadry Agent
-database, config and service registration, with the developer's `OPENCODE_*` and `OTEL_*` environment stripped
+database, config and service registration, with the developer's `ELHADRY_*` and `OTEL_*` environment stripped
 (an inherited OTLP endpoint alone adds a network round trip to every CLI exit). It never attaches to or restarts the
 developer's live service, and only ever kills the process tree it spawned. `--service cold` stops the service before
 each launch so the desktop has to spawn it; the isolated config directory gives that service a private port. One

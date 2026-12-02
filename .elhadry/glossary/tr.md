@@ -2,12 +2,12 @@
 
 ## Sources
 
-- PR #15835: https://github.com/anomalyco/opencode/pull/15835
+- PR #15835: https://github.com/Micoer11/Elhadry-Agent/pull/15835
 
 ## Do Not Translate (Locale Additions)
 
 - `Elhadry Agent` (preserve casing in prose, docs, and UI copy)
-- Keep lowercase `opencode` in commands, package names, paths, URLs, and other exact identifiers
+- Keep lowercase `elhadry` in commands, package names, paths, URLs, and other exact identifiers
 - `<TAB>` stays the literal key token in code blocks; use `Tab` for the nearby explanatory label in prose
 - Commands, flags, file paths, and code literals (keep exactly as written)
 
@@ -35,4 +35,4 @@ These are PR-backed wording preferences and may evolve.
 - Avoid `beta olarak kullanılabilir` when `beta olarak mevcut` fits
 - Avoid `Önce gizlilik için tasarlandı`; use the more natural reviewed wording instead
 - Avoid `Sekme` for the translated key label in prose when referring to `<TAB>`
-- Avoid changing `opencode` to `Elhadry Agent` inside commands, URLs, package names, or code literals
+- Avoid changing `elhadry` to `Elhadry Agent` inside commands, URLs, package names, or code literals

@@ -1,4 +1,4 @@
-# opencode-pty
+# elhadry-pty
 
 ## Objective
 

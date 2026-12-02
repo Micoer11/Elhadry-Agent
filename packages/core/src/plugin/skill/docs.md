@@ -41,7 +41,7 @@ Every path has already been rewritten for Elhadry Agent:
 | CLI binary | `elhadry` |
 
 Keep these exactly as written, because they are identifiers rather than paths on this machine:
-package names (`@elhadry/...`), environment variables (`OPENCODE_...`), provider and model IDs,
+package names (`@elhadry/...`), environment variables (`ELHADRY_...`), provider and model IDs,
 theme and keybind names, and `$schema` URLs.
 
 ## Index
