@@ -1,0 +1,281 @@
+name: build-release
+
+# Builds the Windows desktop app on GitHub-hosted runners, then publishes a
+# GitHub Release. The desktop carries its own runtime binary, so no separate
+# command line tool is published. Nothing is built on a developer machine.
+#
+# Source only lives in this repository. Binaries, node_modules and build output
+# are never committed; they exist only as Release assets.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the leading v (for example 0.1.0)"
+        required: true
+        type: string
+      publish:
+        description: "Create the GitHub Release"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  # SignPath reads the uploaded installer artifact from this workflow run.
+  actions: read
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+            tag="v$version"
+          else
+            tag="$REF_NAME"
+            version="${tag#v}"
+          fi
+          if [ -z "$version" ]; then
+            echo "version is required" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "building $tag ($version)"
+
+  desktop-windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      # Internal runtime only: packages/desktop bundles these files through OPENCODE_CLI_DIST. This is not a
+      # standalone command line product and it is never uploaded as a release asset.
+      - name: Build bundled runtime
+        working-directory: packages/cli
+        env:
+          OPENCODE_CHANNEL: latest
+          OPENCODE_VERSION: ${{ needs.version.outputs.version }}
+          # The desktop bundles the baseline x64 runtime (see CLI_BINARIES in packages/desktop/scripts/utils.ts).
+          OPENCODE_TARGET: windows-x64-baseline
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bun run build && rm -rf dist/.bun
+      # The packaged app reports `app.getVersion()`, so the desktop package.json carries the release version.
+      - name: Set desktop version
+        working-directory: packages/desktop
+        env:
+          OPENCODE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          bun -e 'const path = "package.json"; const pkg = await Bun.file(path).json(); pkg.version = process.env.OPENCODE_VERSION; await Bun.write(path, JSON.stringify(pkg, null, 2) + "\n")'
+          grep -q "\"version\": \"$OPENCODE_VERSION\"" package.json
+      - name: Build desktop
+        working-directory: packages/desktop
+        env:
+          OPENCODE_CHANNEL: latest
+          OPENCODE_VERSION: ${{ needs.version.outputs.version }}
+          OPENCODE_CLI_DIST: ${{ github.workspace }}/packages/cli/dist
+          NODE_OPTIONS: --max-old-space-size=4096
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: bun run build
+      - name: Package desktop
+        working-directory: packages/desktop
+        env:
+          OPENCODE_CHANNEL: latest
+          OPENCODE_VERSION: ${{ needs.version.outputs.version }}
+          OPENCODE_CLI_DIST: ${{ github.workspace }}/packages/cli/dist
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Optional Windows code signing. Either set WIN_CSC_LINK to a base64 PFX (or a URL/file path) and
+          # WIN_CSC_KEY_PASSWORD to its password, or configure SignPath (see .github/SIGNPATH.md). The build
+          # stays unsigned when neither is configured.
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          # GitHub's release-asset host intermittently returns 504 for Electron's
+          # checksum file and for the electron-builder toolsets. The mirror serves the
+          # same assets, and both @electron/get and electron-builder verify the
+          # SHA-256 checksums after downloading.
+          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+          ELECTRON_BUILDER_BINARIES_MIRROR: https://npmmirror.com/mirrors/electron-builder-binaries/
+        run: bun run package:win
+      - name: List packages
+        working-directory: packages/desktop
+        run: ls -la dist
+      # SignPath signs the installer after Electron Builder finishes, then the
+      # blockmap and latest.yml are rebuilt from the signed file so auto-update
+      # hashes stay correct. The steps are skipped until SignPath is configured;
+      # see .github/SIGNPATH.md for the one-time setup.
+      - name: Upload unsigned installer
+        if: vars.SIGNPATH_PROJECT_SLUG != ''
+        id: upload-unsigned-installer
+        uses: actions/upload-artifact@v5
+        with:
+          name: desktop-windows-unsigned
+          path: packages/desktop/dist/*.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Sign installer with SignPath
+        if: vars.SIGNPATH_PROJECT_SLUG != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+          parameters: |
+            version: "${{ needs.version.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: packages/desktop/dist-signed
+      - name: Apply signed installer
+        if: vars.SIGNPATH_PROJECT_SLUG != ''
+        working-directory: packages/desktop
+        env:
+          OPENCODE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          signed_installer=$(find dist-signed -type f -name 'elhadry-desktop-windows-*.exe' | head -n 1)
+          test -n "$signed_installer"
+          cp "$signed_installer" "dist/$(basename "$signed_installer")"
+          bun run scripts/write-update-metadata.mjs dist "$OPENCODE_VERSION"
+      - name: Verify code signature
+        if: vars.SIGNPATH_PROJECT_SLUG != ''
+        shell: pwsh
+        working-directory: packages/desktop
+        run: |
+          $installers = @(Get-ChildItem dist -Filter '*.exe')
+          if ($installers.Count -ne 1) { throw "Expected one installer, found $($installers.Count)" }
+          $signature = Get-AuthenticodeSignature $installers[0].FullName
+          if ($signature.Status -ne 'Valid') { throw "Installer signature is $($signature.Status): $($signature.StatusMessage)" }
+          Write-Host "Signed by: $($signature.SignerCertificate.Subject)"
+      - name: Verify update metadata
+        working-directory: packages/desktop
+        env:
+          OPENCODE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          test -s dist/latest.yml
+          grep -q "^version: $OPENCODE_VERSION$" dist/latest.yml
+          ls dist/*.blockmap
+      - name: Upload desktop
+        uses: actions/upload-artifact@v5
+        with:
+          name: desktop-windows
+          path: |
+            packages/desktop/dist/*.exe
+            packages/desktop/dist/*.zip
+            packages/desktop/dist/*.blockmap
+            packages/desktop/dist/latest.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [version, desktop-windows]
+    if: ${{ github.event_name == 'push' || inputs.publish }}
+    runs-on: ubuntu-latest
+    env:
+      RELEASES_REPOSITORY: Micoer11/Elhadry-Agent
+    steps:
+      - name: Download desktop
+        uses: actions/download-artifact@v5
+        with:
+          name: desktop-windows
+          path: assets
+      - name: Write version metadata and checksums
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          cd assets
+          ls -la
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+
+          version = os.environ["VERSION"]
+          tag = os.environ["TAG"]
+          # What's New reads this after an update. It stays empty until a release has desktop highlights to show.
+          pathlib.Path("changelog.json").write_text("[]\n")
+
+          digests = {}
+          sizes = {}
+          for path in sorted(pathlib.Path(".").iterdir()):
+              if not path.is_file():
+                  continue
+              data = path.read_bytes()
+              digests[path.name] = hashlib.sha256(data).hexdigest()
+              sizes[path.name] = len(data)
+
+          manifest = {
+              "version": version,
+              "tag": tag,
+              "repository": os.environ["RELEASES_REPOSITORY"],
+              "platforms": {
+                  "windows-x64": {
+                      name: {"sha256": digests[name], "size": sizes[name]} for name in digests
+                  }
+              },
+          }
+          version_path = pathlib.Path("version.json")
+          version_path.write_text(json.dumps(manifest, indent=2) + "\n")
+          digests["version.json"] = hashlib.sha256(version_path.read_bytes()).hexdigest()
+
+          # A published checksum lets users verify a manual install when the build is not code-signed.
+          sums = "\n".join(f"{digest}  {name}" for name, digest in sorted(digests.items()))
+          pathlib.Path("SHA256SUMS.txt").write_text(sums + "\n")
+          print(json.dumps(manifest, indent=2))
+          print(sums)
+          PY
+      # One release serves both the download links and the update feed: its `version.json`, `latest.yml` and binaries
+      # are exactly what the desktop updater reads from `releases/latest/download`.
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+        run: |
+          if [ -n "$CSC_LINK" ] || [ -n "$SIGNPATH_PROJECT_SLUG" ]; then
+            signing="This build is code-signed."
+          else
+            signing="This build is not code-signed, so Windows SmartScreen may warn. Verify the SHA-256 checksum before running the installer."
+          fi
+          cat > notes.md <<EOF
+          Personal Agent $VERSION for Windows.
+
+          ${signing}
+
+          SHA-256 checksums: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/SHA256SUMS.txt
+
+          Verify the installer with:
+          certutil -hashfile elhadry-desktop-windows-x64.exe SHA256
+          EOF
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --latest \
+            --title "Personal Agent $VERSION" \
+            --notes-file notes.md \
+            assets/*
