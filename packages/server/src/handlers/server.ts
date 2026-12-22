@@ -8,6 +8,9 @@ import { Api } from "../api"
 import { ServerAuth } from "../auth"
 import { ServerInfo } from "../server-info"
 import { ServerPairing } from "../pairing"
+import { KV } from "@elhadry/core/kv"
+
+const PREFERENCES_KEY = "server:preferences"
 
 export const ServerHandler = HttpApiBuilder.group(Api, "server.server", (handlers) =>
   Effect.gen(function* () {
@@ -29,6 +32,36 @@ export const ServerHandler = HttpApiBuilder.group(Api, "server.server", (handler
         }),
       )
       .handle("server.pair", () => pairing.issue())
+      .handle(
+        "server.preferences",
+        Effect.fn(function* () {
+          const kv = yield* KV.Service
+          const stored = yield* kv.get(PREFERENCES_KEY)
+          if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+            const record = stored as Record<string, unknown>
+            const locale = typeof record.locale === "string" ? record.locale : undefined
+            const updated_at = typeof record.updated_at === "number" ? record.updated_at : undefined
+            return { ...(locale ? { locale } : {}), ...(updated_at ? { updated_at } : {}) }
+          }
+          return {}
+        }),
+      )
+      .handle(
+        "server.savePreferences",
+        Effect.fn(function* (ctx) {
+          const kv = yield* KV.Service
+          const previous = yield* kv.get(PREFERENCES_KEY)
+          const record =
+            previous && typeof previous === "object" && !Array.isArray(previous)
+              ? (previous as Record<string, unknown>)
+              : undefined
+          const current = typeof record?.locale === "string" ? record.locale : undefined
+          const locale = ctx.query.locale ?? current
+          const next = { ...(locale ? { locale } : {}), updated_at: Date.now() }
+          yield* kv.set(PREFERENCES_KEY, next)
+          return next
+        }),
+      )
       .handle(
         "server.password",
         Effect.fn(function* () {

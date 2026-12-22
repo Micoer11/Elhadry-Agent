@@ -23,6 +23,7 @@ import {
 import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useLayout } from "@/shell/state/layout"
+import { useSettings } from "@/settings/model"
 import { useSessionLayout } from "@/session/session-layout"
 import type { Sizing } from "@/session/helpers"
 import { useExtensionHost } from "./host"
@@ -56,10 +57,21 @@ export function SideRegion(props: {
   const fileOpen = createMemo(() => isDesktop() && props.fileTree)
   const open = createMemo(() => tabsOpen() || fileOpen())
   const visible = createMemo(() => tabsVisible() || fileOpen())
-  // With nothing opened, the region shows the quick actions in the middle instead of the pinned fallback tab.
-  const quickStart = createMemo(
-    () => !fileOpen() && !props.region.keys().some((key) => !props.region.entry(key)?.tab.pinned),
-  )
+  // With nothing opened, the region shows the quick actions in the middle instead of the pinned fallback tab. A
+  // pinned tab the user picked (the review tab, for instance) opens its panel like any other tab.
+
+  const quickStart = createMemo(() => {
+    if (fileOpen()) return false
+
+    const keys = props.region.keys()
+
+    if (keys.some((key) => !props.region.entry(key)?.tab.pinned)) return false
+
+    const active = tabs().active()
+
+    return !active || !keys.includes(active)
+  })
+
   const fileTreeWidth = createMemo(() => Math.max(FILE_TREE_WIDTH_MIN, layout.fileTree.width()))
 
   // Quick action copy and marks. The titles come from each extension so they follow the interface language.
@@ -79,6 +91,15 @@ export function SideRegion(props: {
         description: language.t("session.panel.quick.terminal"),
         icon: "terminal-prompt" as const,
         chevron: true,
+        keybind: item.keybind,
+      }
+
+    if (item.keybind === "review.toggle")
+      return {
+        title: item.title,
+        description: language.t("session.panel.quick.review"),
+        icon: "review" as const,
+        chevron: false,
         keybind: item.keybind,
       }
 
@@ -205,13 +226,14 @@ export function SideRegion(props: {
                             onCleanup(createTabStripScroll({ el, lead: props.region.lead }))
                           }}
                         >
-                          <div class="h-full shrink-0 sticky start-0 z-10 flex items-center justify-center bg-v2-background-bg-base">
+                          <div class="h-full shrink-0 sticky start-0 z-10 flex items-center justify-center gap-0.5 bg-v2-background-bg-base">
                             <Show
                               when={menu().length > 1}
                               fallback={<Show when={menu()[0]}>{(item) => <AddButton item={item()} />}</Show>}
                             >
                               <AddMenu items={menu()} />
                             </Show>
+                            <FileTreeButton />
                           </div>
                           <For each={props.region.keys()}>
                             {(key) => (
@@ -372,6 +394,51 @@ export function SideRegion(props: {
         </Show>
       </aside>
     </Show>
+  )
+}
+
+function FileTreeButton(): JSX.Element {
+  const layout = useLayout()
+  const settings = useSettings()
+  const language = useLanguage()
+  const command = useCommand()
+  const keybind = createMemo(() => command.keybindParts("fileTree.toggle"))
+  const open = () => settings.visibility.fileTree() && layout.fileTree.opened()
+
+  const toggle = () => {
+    if (!settings.visibility.fileTree()) {
+      settings.general.setShowFileTree(true)
+      layout.fileTree.open()
+
+      return
+    }
+
+    layout.fileTree.toggle()
+  }
+
+  return (
+    <Tooltip
+      value={
+        <>
+          {language.t("command.fileTree.toggle")}
+          <Show when={keybind().length > 0}>
+            <Keybind keys={keybind()} variant="neutral" />
+          </Show>
+        </>
+      }
+      placement="bottom"
+      class="flex items-center"
+    >
+      <IconButton
+        icon={<Icon name="filetree" />}
+        variant="ghost-muted"
+        size="large"
+        class={open() ? "text-v2-text-text-base" : undefined}
+        aria-label={language.t("command.fileTree.toggle")}
+        aria-pressed={open()}
+        onClick={toggle}
+      />
+    </Tooltip>
   )
 }
 

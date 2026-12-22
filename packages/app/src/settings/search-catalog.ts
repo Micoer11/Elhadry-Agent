@@ -50,6 +50,20 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "general",
+    label: "settings.general.row.terminalPlacement.title",
+    target: "settings-terminal-placement",
+    description: "settings.general.row.terminalPlacement.description",
+    keywords: "terminal placement dock side bottom panel",
+  },
+  {
+    tab: "general",
+    label: "settings.general.row.fileTree.title",
+    target: "settings-file-tree",
+    description: "settings.general.row.fileTree.description",
+    keywords: "file tree explorer sidebar files folder create",
+  },
+  {
+    tab: "general",
     label: "settings.general.row.pinchZoom.title",
     target: "settings-pinch-zoom",
     available: "desktop",

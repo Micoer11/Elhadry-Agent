@@ -57,6 +57,7 @@ export function host(overrides: Overrides = {}): Plugin.Context {
     model: overrides.model ?? {
       list: () => Effect.die("unused model.list"),
       default: () => Effect.die("unused model.default"),
+      refresh: () => Effect.die("unused model.refresh"),
       transform: () => Effect.die("unused model.transform"),
       reload: () => Effect.die("unused model.reload"),
     },
@@ -296,6 +297,7 @@ export function modelHost(models: Model.Interface): Plugin.Context["model"] {
   return {
     list: () => models.available().pipe(Effect.map(located)),
     default: () => models.default().pipe(Effect.map(located)),
+    refresh: () => Effect.die("unused model.refresh"),
     reload: models.reload,
     transform: (callback) =>
       models.transform((editor) =>

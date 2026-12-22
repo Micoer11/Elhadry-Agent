@@ -105,7 +105,7 @@ export function SessionWorkspaceMenu(props: {
         {props.children}
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content class="w-[200px]">
+        <Menu.Content class="session-summary-menu w-[232px]">
           <Menu.Group>
             <Menu.GroupLabel>{ctx.t("move.menu")}</Menu.GroupLabel>
             <Show when={comparablePath(props.directory) !== comparablePath(props.project.worktree)}>
@@ -125,7 +125,7 @@ export function SessionWorkspaceMenu(props: {
                   {ctx.t("workspace.existing")}
                 </Menu.SubTrigger>
                 <Menu.Portal>
-                  <Menu.SubContent class="max-h-[66.667dvh] w-[200px] overflow-y-auto !pb-0 [&>[data-component=menu-v2-item]:last-child]:mb-0.5 [@media(max-height:600px)]:max-h-[calc(100dvh-48px)]">
+                  <Menu.SubContent class="session-summary-menu max-h-[66.667dvh] w-[232px] overflow-y-auto !pb-0 [&>[data-component=menu-v2-item]:last-child]:mb-0.5 [@media(max-height:600px)]:max-h-[calc(100dvh-48px)]">
                     <For each={workspaces()}>
                       {(workspace) => (
                         <Menu.Item disabled={!!store.selected || blocked()} onSelect={() => void move(workspace)}>

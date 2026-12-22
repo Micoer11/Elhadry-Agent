@@ -15,18 +15,19 @@ import { useData } from "../context"
 import { useDialog } from "@elhadry/ui/context/dialog"
 import { useI18n } from "@elhadry/ui/context/i18n"
 import { Markdown } from "../components/markdown"
-import { ImagePreview } from "@elhadry/ui/image-preview"
+import { ImagePreview, VideoPreview } from "@elhadry/ui/image-preview"
 import { getFilename } from "@elhadry/util/path"
 import { FileIcon } from "@elhadry/ui/file-icon"
 import { CommentCard } from "./comment-card"
-import { TimelineSeparator } from "../components/timeline-separator"
 import { Tooltip } from "@elhadry/ui/tooltip"
 import { IconButton } from "@elhadry/ui/icon-button"
 import { Menu } from "@elhadry/ui/menu"
 import { Icon } from "@elhadry/ui/icon"
 import { Button } from "@elhadry/ui/button"
+import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@elhadry/ui/dialog"
 import { TextReveal } from "@elhadry/ui/text-reveal"
 import { TextShimmer } from "@elhadry/ui/text-shimmer"
+import "./compaction.css"
 import { BasicTool } from "../components/basic-tool"
 import { reasoningHeading } from "../timeline/projection"
 import { Card } from "@elhadry/ui/card"
@@ -86,7 +87,7 @@ function modelLabel(
 
 function MessageActionButton(
   props: Pick<ComponentProps<"button">, "disabled" | "onMouseDown" | "onClick" | "aria-label"> & {
-    icon: "check" | "copy" | "reset" | "arrow-down-to-line" | "outline-trash"
+    icon: "check" | "copy" | "reset" | "branch" | "arrow-down-to-line" | "outline-trash"
     label: JSX.Element
   },
 ) {
@@ -109,22 +110,15 @@ function MessageActionButton(
 
 const TEXT_RENDER_PACE_MS = 24
 
-const TEXT_RENDER_IMMEDIATE = 512
+// A small burst is just the next tokens arriving, so it shows at once and keeps the model's natural
+// cadence. A larger burst (a provider flushing a whole paragraph at the end) drains at a readable
+// pace instead of replacing the message in a single frame.
+const TEXT_RENDER_SNAP_LIMIT = 24
 
 const TEXT_RENDER_SNAP = /[\s.,!?;:)\]]/
 
-function step(size: number) {
-  if (size <= 12) return 2
-
-  if (size <= 48) return 4
-
-  if (size <= 96) return 8
-
-  return Math.min(256, Math.ceil(size / 4))
-}
-
-function next(text: string, start: number) {
-  const end = Math.min(text.length, start + step(text.length - start))
+function next(text: string, start: number, budget: number) {
+  const end = Math.min(text.length, start + Math.max(1, budget))
   const max = Math.min(text.length, end + 8)
 
   for (let i = end; i < max; i++) {
@@ -134,10 +128,19 @@ function next(text: string, start: number) {
   return end
 }
 
+function revealBudget(backlog: number, streaming: boolean) {
+  if (streaming) return Math.min(44, Math.max(2, Math.ceil(backlog / 6)))
+
+  return Math.min(64, Math.max(4, Math.ceil(backlog / 4)))
+}
+
 function createPacedValue(getValue: () => string, live?: () => boolean) {
   const [value, setValue] = createSignal(getValue())
   let shown = getValue()
   let timeout: ReturnType<typeof setTimeout> | undefined
+  // Background windows throttle timers to about once a second. Pacing there would only build a
+  // backlog nobody sees, then crawl through it after the window comes back, so settle at once.
+  const hidden = () => typeof document !== "undefined" && document.hidden
 
   const clear = () => {
     if (!timeout) return
@@ -154,25 +157,21 @@ function createPacedValue(getValue: () => string, live?: () => boolean) {
     timeout = undefined
     const text = getValue()
 
-    if (!live?.()) {
+    if (hidden() || !text.startsWith(shown) || text.length <= shown.length) {
       sync(text)
 
       return
     }
 
-    if (!text.startsWith(shown) || text.length <= shown.length) {
+    const backlog = text.length - shown.length
+
+    if (backlog <= TEXT_RENDER_SNAP_LIMIT) {
       sync(text)
 
       return
     }
 
-    if (text.length - shown.length <= TEXT_RENDER_IMMEDIATE) {
-      sync(text)
-
-      return
-    }
-
-    const end = next(text, shown.length)
+    const end = next(text, shown.length, revealBudget(backlog, live?.() ?? false))
     sync(text.slice(0, end))
 
     if (end < text.length) timeout = setTimeout(run, TEXT_RENDER_PACE_MS)
@@ -180,31 +179,42 @@ function createPacedValue(getValue: () => string, live?: () => boolean) {
 
   createEffect(() => {
     const text = getValue()
+    // Read the flag so completion re-schedules a pending drain with its faster budget.
+    live?.()
 
-    if (!live?.()) {
+    if (hidden() || !text.startsWith(shown) || text.length <= shown.length) {
+      clear()
+
+      if (text !== shown) sync(text)
+
+      return
+    }
+
+    const backlog = text.length - shown.length
+
+    if (backlog <= TEXT_RENDER_SNAP_LIMIT) {
       clear()
       sync(text)
 
       return
     }
 
-    if (!text.startsWith(shown) || text.length < shown.length) {
-      clear()
-      sync(text)
-
-      return
-    }
-
-    if (text.length - shown.length <= TEXT_RENDER_IMMEDIATE) {
-      clear()
-      sync(text)
-
-      return
-    }
-
-    if (text.length === shown.length || timeout) return
+    if (timeout) return
     timeout = setTimeout(run, TEXT_RENDER_PACE_MS)
   })
+
+  if (typeof document !== "undefined") {
+    const onVisibilityChange = () => {
+      if (!document.hidden) return
+      clear()
+      const text = getValue()
+
+      if (text !== shown) sync(text)
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    onCleanup(() => document.removeEventListener("visibilitychange", onVisibilityChange))
+  }
 
   onCleanup(() => {
     clear()
@@ -219,9 +229,11 @@ function PacedMarkdown(props: { text: string; cacheKey: string; streaming: boole
     () => props.streaming,
   )
 
+  const revealing = () => value() !== props.text
+
   return (
     <Show when={value()}>
-      <Markdown text={value()} cacheKey={props.cacheKey} streaming={props.streaming} deferUntilReady />
+      <Markdown text={value()} cacheKey={props.cacheKey} streaming={props.streaming || revealing()} deferUntilReady />
     </Show>
   )
 }
@@ -257,6 +269,143 @@ function UserMessageComments(props: { comments: SessionUserComment[]; bounded: b
   )
 }
 
+function AttachmentRemoveButton(props: { disabled: boolean; onRemove: () => void }) {
+  const i18n = useI18n()
+
+  return (
+    <span data-slot="user-message-attachment-remove">
+      <Tooltip appearance="compact" value={i18n.t("ui.message.removeAttachment")} placement="top" gutter={4}>
+        <IconButton
+          icon={<Icon name="outline-xmark" size="small" />}
+          size="small"
+          variant="ghost-muted"
+          disabled={props.disabled}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.stopPropagation()
+            props.onRemove()
+          }}
+          aria-label={i18n.t("ui.message.removeAttachment")}
+        />
+      </Tooltip>
+    </span>
+  )
+}
+
+function AttachmentThumbnail(props: { url: string; name: string; video: boolean; onOpen: () => void }) {
+  return (
+    <div
+      data-slot="user-message-attachment"
+      data-type={props.video ? "video" : "image"}
+      data-clickable="true"
+      onClick={props.onOpen}
+    >
+      <Show
+        when={props.video}
+        fallback={<img data-slot="user-message-attachment-image" src={props.url} alt={props.name} />}
+      >
+        <video
+          data-slot="user-message-attachment-video"
+          src={props.url}
+          muted
+          playsinline
+          preload="auto"
+          aria-label={props.name}
+        />
+        <span data-slot="user-message-attachment-play" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="currentColor">
+            <path d="M5.2 3.4c0-.8.9-1.3 1.6-.9l6.4 4.1c.6.4.6 1.3 0 1.7l-6.4 4.1c-.7.4-1.6-.1-1.6-.9V3.4Z" />
+          </svg>
+        </span>
+      </Show>
+    </div>
+  )
+}
+
+function AttachmentFileChip(props: { name: string; title: string; clickable: boolean; onOpen?: () => void }) {
+  return (
+    <div
+      data-slot="user-message-attachment"
+      data-type="file"
+      data-clickable={props.clickable ? "true" : undefined}
+      title={props.title}
+      onClick={() => props.onOpen?.()}
+    >
+      <span data-slot="user-message-attachment-file">
+        <FileIcon node={{ path: props.name, type: "file" }} />
+        <span data-slot="user-message-attachment-name">{getFilename(props.name)}</span>
+      </span>
+    </div>
+  )
+}
+
+/** A path-delivered image or video loads its bytes on demand; until then (or if unreadable) it stays a file chip. */
+function ReferenceMediaAttachment(props: {
+  file: SessionUserAttachmentReference
+  disabled: boolean
+  onOpenPath?: () => void
+  onRemove?: () => void
+}) {
+  const data = useData()
+  const dialog = useDialog()
+  const i18n = useI18n()
+  const [state, setState] = createStore<{ url?: string }>({})
+
+  const video = () => props.file.mime.startsWith("video/")
+  const name = () => props.file.name || i18n.t("ui.message.attachment.alt")
+
+  createEffect(() => {
+    const read = data.readAttachmentMedia
+    const path = props.file.path
+
+    if (!read) return
+    const controller = new AbortController()
+    let objectUrl: string | undefined
+    setState("url", undefined)
+    void read(path, controller.signal).then(
+      (blob) => {
+        if (!blob || controller.signal.aborted) return
+        objectUrl = URL.createObjectURL(blob)
+        setState("url", objectUrl)
+      },
+      () => undefined,
+    )
+    onCleanup(() => {
+      controller.abort()
+
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    })
+  })
+
+  const open = () => {
+    const url = state.url
+
+    if (!url) return
+    dialog.show(() => (video() ? <VideoPreview src={url} alt={name()} /> : <ImagePreview src={url} alt={name()} />))
+  }
+
+  return (
+    <div data-slot="user-message-attachment-wrap">
+      <Show
+        when={state.url}
+        fallback={
+          <AttachmentFileChip
+            name={name()}
+            title={props.file.path}
+            clickable={!!props.onOpenPath}
+            onOpen={props.onOpenPath}
+          />
+        }
+      >
+        <AttachmentThumbnail url={state.url ?? ""} name={name()} video={video()} onOpen={open} />
+      </Show>
+      <Show when={props.onRemove}>
+        <AttachmentRemoveButton disabled={props.disabled} onRemove={() => props.onRemove?.()} />
+      </Show>
+    </div>
+  )
+}
+
 export function CurrentUserMessageDisplay(props: {
   sessionID: string
   message: SessionMessageUser
@@ -275,6 +424,7 @@ export function CurrentUserMessageDisplay(props: {
   const [state, setState] = createStore({
     copied: false,
     reverting: false,
+    forking: false,
     updating: false,
     removing: false,
     confirmRemove: false,
@@ -300,15 +450,13 @@ export function CurrentUserMessageDisplay(props: {
   // Mobile shows the current agent and model in the composer and switch notices, so repeating them per message is noise.
   const mobile = createMediaQuery("(max-width: 767px)")
 
-  const metaHead = createMemo(() => {
+  const metaParts = createMemo(() => {
     const agent = props.agent
     const pendingLabel = waiting() ? i18n.t("ui.message.pending") : ""
 
-    if (mobile()) return pendingLabel
+    if (mobile()) return pendingLabel ? [pendingLabel] : []
 
-    return [pendingLabel, agent ? agent[0]?.toUpperCase() + agent.slice(1) : "", model()]
-      .filter(Boolean)
-      .join("\u00A0\u00B7\u00A0")
+    return [pendingLabel, agent ? agent[0]?.toUpperCase() + agent.slice(1) : "", model()].filter(Boolean)
   })
 
   const stamp = createMemo(() => timefmt().format(props.message.time.created))
@@ -319,15 +467,29 @@ export function CurrentUserMessageDisplay(props: {
     setTimeout(() => setState("copied", false), 2000)
   }
 
-  const revert = async () => {
+  const revert = async (files: boolean) => {
     if (!props.actions?.revert || state.reverting) return
     setState("reverting", true)
 
     try {
-      await props.actions.revert({ sessionID: props.sessionID, messageID: props.message.id })
+      await props.actions.revert({ sessionID: props.sessionID, messageID: props.message.id, files })
     } finally {
       setState("reverting", false)
     }
+  }
+
+  const openRevertDialog = () => {
+    if (!props.actions?.revert || state.reverting) return
+    dialog.show(() => (
+      <RevertDialog
+        busy={() => state.reverting}
+        onCancel={() => dialog.close()}
+        onConfirm={async (files) => {
+          await revert(files)
+          dialog.close()
+        }}
+      />
+    ))
   }
 
   // Two steps rather than a dialog: the first click arms the action, the second one deletes the turn.
@@ -351,7 +513,18 @@ export function CurrentUserMessageDisplay(props: {
     }
   }
 
-  const removeAttachment = async (index: number) => {
+  const fork = async () => {
+    if (!props.actions?.fork || state.forking) return
+    setState("forking", true)
+
+    try {
+      await props.actions.fork({ sessionID: props.sessionID, messageID: props.message.id })
+    } finally {
+      setState("forking", false)
+    }
+  }
+
+  const removeAttachment = async (input: { index?: number; reference?: number }) => {
     if (!props.actions?.removeAttachments || state.removingFiles) return
     setState("removingFiles", true)
 
@@ -359,7 +532,8 @@ export function CurrentUserMessageDisplay(props: {
       await props.actions.removeAttachments({
         sessionID: props.sessionID,
         messageID: props.message.id,
-        indexes: [index],
+        indexes: input.index === undefined ? [] : [input.index],
+        references: input.reference === undefined ? [] : [input.reference],
       })
     } finally {
       setState("removingFiles", false)
@@ -379,14 +553,43 @@ export function CurrentUserMessageDisplay(props: {
     <Show when={attachments().length > 0 || references().length > 0}>
       <div data-slot="user-message-attachments">
         <For each={references()}>
-          {(file) => (
-            <div data-slot="user-message-attachment" data-type="file" title={file.path}>
-              <span data-slot="user-message-attachment-file">
-                <FileIcon node={{ path: file.name, type: "file" }} />
-                <span data-slot="user-message-attachment-name">{getFilename(file.name)}</span>
-              </span>
-            </div>
-          )}
+          {(file, index) => {
+            const media = () =>
+              !!data.readAttachmentMedia && (file.mime.startsWith("image/") || file.mime.startsWith("video/"))
+
+            return (
+              <Show
+                when={media()}
+                fallback={
+                  <div data-slot="user-message-attachment-wrap">
+                    <AttachmentFileChip
+                      name={file.name || i18n.t("ui.message.attachment.alt")}
+                      title={file.path}
+                      clickable={!!props.actions?.openPath}
+                      onOpen={props.actions?.openPath ? () => props.actions?.openPath?.(file.path) : undefined}
+                    />
+                    <Show when={props.actions?.removeAttachments}>
+                      <AttachmentRemoveButton
+                        disabled={state.removingFiles}
+                        onRemove={() => void removeAttachment({ reference: index() })}
+                      />
+                    </Show>
+                  </div>
+                }
+              >
+                <ReferenceMediaAttachment
+                  file={file}
+                  disabled={state.removingFiles}
+                  onOpenPath={props.actions?.openPath ? () => props.actions?.openPath?.(file.path) : undefined}
+                  onRemove={
+                    props.actions?.removeAttachments
+                      ? () => void removeAttachment({ reference: index() })
+                      : undefined
+                  }
+                />
+              </Show>
+            )
+          }}
         </For>
         <Index each={attachments()}>
           {(attachment) => {
@@ -400,57 +603,42 @@ export function CurrentUserMessageDisplay(props: {
 
             const name = () => file().name ?? i18n.t("ui.message.attachment.alt")
             const image = () => file().mime.startsWith("image/")
+            const video = () => file().mime.startsWith("video/")
+            const media = () => image() || video()
 
             return (
               <div data-slot="user-message-attachment-wrap">
                 <Show
-                  when={!image()}
+                  when={!media()}
                   fallback={
-                    <div
-                      data-slot="user-message-attachment"
-                      data-type="image"
-                      data-clickable="true"
-                      onClick={() => dialog.show(() => <ImagePreview src={url()} alt={name()} />)}
-                    >
-                      <img data-slot="user-message-attachment-image" src={url()} alt={name()} />
-                    </div>
+                    <AttachmentThumbnail
+                      url={url()}
+                      name={name()}
+                      video={video()}
+                      onOpen={() =>
+                        dialog.show(() =>
+                          video() ? (
+                            <VideoPreview src={url()} alt={name()} />
+                          ) : (
+                            <ImagePreview src={url()} alt={name()} />
+                          ),
+                        )
+                      }
+                    />
                   }
                 >
-                  <div
-                    data-slot="user-message-attachment"
-                    data-type="file"
-                    data-clickable={props.actions?.openAttachment ? "true" : undefined}
+                  <AttachmentFileChip
+                    name={name()}
                     title={name()}
-                    onClick={() => props.actions?.openAttachment?.(file())}
-                  >
-                    <span data-slot="user-message-attachment-file">
-                      <FileIcon node={{ path: name(), type: "file" }} />
-                      <span data-slot="user-message-attachment-name">{getFilename(name())}</span>
-                    </span>
-                  </div>
+                    clickable={!!props.actions?.openAttachment}
+                    onOpen={props.actions?.openAttachment ? () => props.actions?.openAttachment?.(file()) : undefined}
+                  />
                 </Show>
                 <Show when={props.actions?.removeAttachments}>
-                  <span data-slot="user-message-attachment-remove">
-                    <Tooltip
-                      appearance="compact"
-                      value={i18n.t("ui.message.removeAttachment")}
-                      placement="top"
-                      gutter={4}
-                    >
-                      <IconButton
-                        icon={<Icon name="outline-xmark" size="small" />}
-                        size="small"
-                        variant="ghost-muted"
-                        disabled={state.removingFiles}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          void removeAttachment(attachment().index)
-                        }}
-                        aria-label={i18n.t("ui.message.removeAttachment")}
-                      />
-                    </Tooltip>
-                  </span>
+                  <AttachmentRemoveButton
+                    disabled={state.removingFiles}
+                    onRemove={() => void removeAttachment({ index: attachment().index })}
+                  />
                 </Show>
               </div>
             )
@@ -492,20 +680,31 @@ export function CurrentUserMessageDisplay(props: {
         </div>
       </Show>
       {/* Like the TUI, a pending steer of only attachments still offers its actions. */}
-      <Show when={props.text || comments().length > 0 || pending() || props.actions?.removeMessage}>
+      <Show when={props.text || comments().length > 0 || pending() || props.actions?.removeMessage || props.actions?.fork}>
         <div data-slot="user-message-copy-wrapper">
-          <span data-slot="user-message-meta-wrap">
-            <Show when={metaHead()}>
+          <span data-slot="user-message-meta-wrap" dir="ltr">
+            <Show when={metaParts().length > 0}>
               <span data-slot="user-message-meta" class="text-12-regular text-text-weak cursor-default">
-                {metaHead()}
+                <For each={metaParts()}>
+                  {(part, index) => (
+                    <>
+                      <Show when={index() > 0}>
+                        <span data-slot="user-message-meta-sep" aria-hidden="true">
+                          {"\u00A0\u00B7\u00A0"}
+                        </span>
+                      </Show>
+                      <bdi dir="ltr">{part}</bdi>
+                    </>
+                  )}
+                </For>
               </span>
             </Show>
-            <Show when={metaHead() && stamp()}>
-              <span data-slot="user-message-meta-sep" class="text-12-regular text-text-weak cursor-default">
+            <Show when={metaParts().length > 0 && stamp()}>
+              <span data-slot="user-message-meta-sep" class="text-12-regular text-text-weak cursor-default" aria-hidden="true">
                 {"\u00A0\u00B7\u00A0"}
               </span>
             </Show>
-            <span data-slot="user-message-meta-tail" class="text-12-regular text-text-weak cursor-default">
+            <span data-slot="user-message-meta-tail" class="text-12-regular text-text-weak cursor-default" dir="ltr">
               {stamp()}
             </span>
           </span>
@@ -533,6 +732,19 @@ export function CurrentUserMessageDisplay(props: {
               aria-label={i18n.t("ui.message.deletePending")}
             />
           </Show>
+          <Show when={props.actions?.fork && !pending()}>
+            <MessageActionButton
+              icon="branch"
+              label={i18n.t("ui.message.forkMessage")}
+              disabled={state.forking}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) => {
+                event.stopPropagation()
+                void fork()
+              }}
+              aria-label={i18n.t("ui.message.forkMessage")}
+            />
+          </Show>
           <Show when={props.actions?.revert && !pending()}>
             <MessageActionButton
               icon="reset"
@@ -541,7 +753,7 @@ export function CurrentUserMessageDisplay(props: {
               onMouseDown={(event) => event.preventDefault()}
               onClick={(event) => {
                 event.stopPropagation()
-                void revert()
+                openRevertDialog()
               }}
               aria-label={i18n.t("ui.message.revertMessage")}
             />
@@ -621,6 +833,41 @@ export function CurrentUserMessageDisplay(props: {
   )
 }
 
+function RevertDialog(props: {
+  busy: () => boolean
+  onCancel: () => void
+  onConfirm: (files: boolean) => Promise<void> | void
+}) {
+  const i18n = useI18n()
+
+  const confirm = async (files: boolean) => {
+    if (props.busy()) return
+    await props.onConfirm(files)
+  }
+
+  return (
+    <Dialog fit>
+      <DialogHeader hideClose>
+        <DialogTitleGroup
+          title={i18n.t("ui.message.revert.saveChanges")}
+          description={i18n.t("ui.message.revert.saveChangesDescription")}
+        />
+      </DialogHeader>
+      <DialogFooter>
+        <Button variant="ghost" disabled={props.busy()} onClick={() => props.onCancel()}>
+          {i18n.t("ui.common.cancel")}
+        </Button>
+        <Button variant="danger" disabled={props.busy()} onClick={() => void confirm(true)}>
+          {i18n.t("ui.message.revert.discard")}
+        </Button>
+        <Button variant="contrast" disabled={props.busy()} onClick={() => void confirm(false)}>
+          {i18n.t("ui.message.revert.save")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  )
+}
+
 function CurrentHighlightedText(props: {
   text: string
   files: PromptFileAttachment[]
@@ -678,17 +925,74 @@ export function SessionCompactionQueued() {
   )
 }
 
-function CompactionDivider(props: { label: string }) {
+function CompactionDivider(props: {
+  label: string
+  active?: boolean
+  usage?: string
+  expandable?: boolean
+  expanded?: boolean
+  onToggle?: () => void
+}) {
+  const text = () => (
+    <span role={props.active ? "status" : undefined} data-slot="session-compaction-label-text">
+      <Show
+        when={props.active}
+        fallback={
+          <bdi data-slot="session-compaction-label" dir="auto" class="block truncate">
+            {props.label}
+          </bdi>
+        }
+      >
+        <TextShimmer text={props.label} active class="session-compaction-shimmer" />
+      </Show>
+      <Show when={props.usage}>
+        {(usage) => (
+          <>
+            <span data-slot="session-compaction-usage-separator" aria-hidden="true">
+              ·
+            </span>
+            <bdi data-slot="session-compaction-usage" dir="auto" class="min-w-0 truncate">
+              {usage()}
+            </bdi>
+          </>
+        )}
+      </Show>
+    </span>
+  )
+
   return (
-    <div class="py-2">
-      <TimelineSeparator label={props.label} />
+    <div data-slot="compaction-divider" data-active={props.active ? "true" : undefined}>
+      <span data-slot="compaction-line" aria-hidden="true" />
+      <Show
+        when={props.expandable}
+        fallback={<span data-slot="session-compaction-label-wrap">{text()}</span>}
+      >
+        <button
+          type="button"
+          data-slot="session-compaction-toggle"
+          aria-expanded={props.expanded ? "true" : "false"}
+          aria-label={[props.label, props.usage].filter(Boolean).join(" · ")}
+          onClick={() => props.onToggle?.()}
+        >
+          {text()}
+          <Icon
+            name="chevron-down"
+            size="small"
+            classList={{ "session-compaction-chevron": true, open: !!props.expanded }}
+          />
+        </button>
+      </Show>
+      <span data-slot="compaction-line" aria-hidden="true" />
     </div>
   )
 }
 
 export function SessionCompactionMessage(props: { message: SessionMessageCompaction; error: string }) {
   const i18n = useI18n()
+  const [state, setState] = createStore({ open: false })
+  const running = () => props.message.status === "running"
   const summary = () => (props.message.status === "failed" ? "" : props.message.summary)
+  const expandable = () => summary().trim().length > 0
 
   const error = () => {
     if (props.message.status !== "failed") return ""
@@ -721,7 +1025,7 @@ export function SessionCompactionMessage(props: { message: SessionMessageCompact
     if (props.message.status !== "failed")
       return props.message.status === "completed" && props.message.native?.messages
         ? "ui.messagePart.providerCompaction"
-        : "ui.messagePart.compaction"
+        : "ui.messagePart.compaction.completed"
 
     if (props.message.error.type === "aborted") return "ui.messagePart.compaction.cancelled"
 
@@ -730,36 +1034,25 @@ export function SessionCompactionMessage(props: { message: SessionMessageCompact
     return "ui.messagePart.compaction.failed"
   }
 
-  const label = createMemo(() => [i18n.t(outcome()), usage()].filter(Boolean).join(" · "))
+  const label = createMemo(() =>
+    running() ? i18n.t("ui.messagePart.compaction.running") : i18n.t(outcome()),
+  )
 
   return (
     <div data-component="session-compaction-message">
-      <CompactionDivider label={i18n.t("ui.messagePart.compaction.started")} />
-      <Show when={summary().trim()}>
-        <div data-component="text-part" data-timeline-part-id={props.message.id}>
+      <CompactionDivider
+        label={label()}
+        active={running()}
+        usage={usage()}
+        expandable={expandable()}
+        expanded={state.open}
+        onToggle={() => setState("open", (open) => !open)}
+      />
+      <Show when={state.open && summary().trim()}>
+        <div data-component="text-part" data-timeline-part-id={props.message.id} data-slot="session-compaction-summary">
           <div data-slot="text-part-body">
-            <PacedMarkdown
-              text={summary()}
-              cacheKey={props.message.id}
-              streaming={props.message.status === "running"}
-            />
+            <PacedMarkdown text={summary()} cacheKey={props.message.id} streaming={running()} />
           </div>
-        </div>
-      </Show>
-      <Show when={props.message.status === "running"}>
-        <div role="status" class="py-2">
-          <BasicTool
-            icon="archive"
-            trigger={{ title: i18n.t("ui.messagePart.compaction.running") }}
-            status="running"
-            locked
-            hideDetails
-          />
-        </div>
-      </Show>
-      <Show when={props.message.status !== "running"}>
-        <div class="py-2">
-          <TimelineSeparator label={label()} />
         </div>
       </Show>
       <Show when={error()}>
@@ -816,16 +1109,14 @@ export function AssistantTextContent(props: {
   // Mobile omits the per-response agent and model; see CurrentUserMessageDisplay.
   const mobile = createMediaQuery("(max-width: 767px)")
 
-  const meta = createMemo(() => {
+  const metaParts = createMemo(() => {
     const agent = props.message.agent
 
     return [
       ...(mobile() ? [] : [agent ? agent[0]?.toUpperCase() + agent.slice(1) : "", model()]),
       duration(),
       interrupted() ? i18n.t("ui.message.interrupted") : "",
-    ]
-      .filter(Boolean)
-      .join(" \u00B7 ")
+    ].filter(Boolean)
   })
 
   const [copied, setCopied] = createSignal(false)
@@ -851,9 +1142,20 @@ export function AssistantTextContent(props: {
               onClick={copy}
               aria-label={copied() ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")}
             />
-            <Show when={meta()}>
-              <span data-slot="text-part-meta" class="text-12-regular text-text-weak cursor-default">
-                {meta()}
+            <Show when={metaParts().length > 0}>
+              <span data-slot="text-part-meta" class="text-12-regular text-text-weak cursor-default" dir="ltr">
+                <For each={metaParts()}>
+                  {(part, index) => (
+                    <>
+                      <Show when={index() > 0}>
+                        <span data-slot="text-part-meta-sep" aria-hidden="true">
+                          {" \u00B7 "}
+                        </span>
+                      </Show>
+                      <bdi dir="ltr">{part}</bdi>
+                    </>
+                  )}
+                </For>
               </span>
             </Show>
           </div>

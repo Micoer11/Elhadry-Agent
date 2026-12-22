@@ -20,4 +20,13 @@ export default {
   noChanges: "لا توجد تغييرات",
   "settings.wrapLines.title": "التفاف الأسطر",
   "settings.wrapLines.description": "التفاف الأسطر الطويلة في فروقات الهاتف بدلًا من تمريرها أفقيًا",
+  "revert.file": "استعادة الملف",
+  "revert.all": "استعادة كل التغييرات",
+  "revert.title": "استعادة التغييرات؟",
+  "revert.fileDescription": "هل تريد استعادة «{{file}}» إلى آخر نسخة محفوظة؟ ستُفقد التغييرات غير المُودَعة.",
+  "revert.allDescription":
+    "هل تريد استعادة جميع الملفات المتغيرة ({{count}}) إلى آخر نسخة محفوظة؟ ستُفقد التغييرات غير المُودَعة.",
+  "revert.confirm": "استعادة",
+  "revert.done": "تمت استعادة التغييرات",
+  "revert.failed": "تعذّرت استعادة التغييرات",
 }

@@ -80,6 +80,9 @@ type PlatformBase = {
   /** Fetch override */
   fetch?: typeof fetch
 
+  /** Base URL of the server this client talks to, when there is one */
+  currentServerUrl?: string
+
   /** Webview zoom level (desktop only) */
   webviewZoom?: Accessor<number>
 
@@ -103,6 +106,9 @@ type PlatformBase = {
 
   /** Write text to the native clipboard (desktop only) */
   writeClipboardText?(text: string): Promise<void>
+
+  /** Convert 16 kHz mono PCM speech to text (desktop only) */
+  transcribeAudio?(audio: Uint8Array, language: string): Promise<string>
 
   /** Export collected diagnostic logs (desktop only) */
   exportDebugLogs?(): Promise<string>

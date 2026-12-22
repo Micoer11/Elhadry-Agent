@@ -7,11 +7,12 @@ for (const direction of ["ltr", "rtl"] as const) {
   test(`bottom mobile navigation adds no extra top panel gutter in ${direction}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockStressTimeline(page)
+    await installStressSessionTabs(page, { draftID: "shell-spacing-draft", sessionIDs: [] })
     await page.addInitScript(() => {
       localStorage.setItem("settings.v3", JSON.stringify({ general: { mobileTitlebarPosition: "bottom" } }))
     })
-    await openWithDirection(page, "/", direction)
-    const panel = page.locator('[data-slot="home-panel"]')
+    await openWithDirection(page, draftHref("shell-spacing-draft"), direction)
+    const panel = page.locator('[data-component="new-session"]')
     await expect(panel).toHaveCSS("--shell-top-inset", "0px")
     await expect
       .poll(async () => {
@@ -32,7 +33,6 @@ for (const direction of ["ltr", "rtl"] as const) {
   })
 
   for (const screen of [
-    { name: "home", href: () => "/", panel: (page: Page) => page.locator('[data-slot="home-panel"]') },
     {
       name: "new-session",
       href: () => draftHref("shell-spacing-draft"),

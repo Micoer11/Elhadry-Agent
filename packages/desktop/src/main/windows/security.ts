@@ -1,27 +1,56 @@
-import type { BrowserWindow } from "electron"
+import type {
+  BrowserWindow,
+  FilesystemPermissionRequest,
+  MediaAccessPermissionRequest,
+  OpenExternalPermissionRequest,
+  PermissionCheckHandlerHandlerDetails,
+  PermissionRequest,
+} from "electron"
 import { SidecarCredentials } from "../service/sidecar-credentials"
 import { addRendererHeaders, hasHeader, upsertHeader } from "./headers"
 import { isRendererUrl } from "./scheme"
 
 const rendererPermissions = new Set(["clipboard-sanitized-write", "notifications"])
 
+type PermissionRequestDetails =
+  | PermissionRequest
+  | FilesystemPermissionRequest
+  | MediaAccessPermissionRequest
+  | OpenExternalPermissionRequest
+
+// Dictation only captures the microphone; camera access stays denied.
+const audioOnly = (details: PermissionRequestDetails | PermissionCheckHandlerHandlerDetails) => {
+  if ("mediaTypes" in details) {
+    const mediaTypes = details.mediaTypes
+
+    if (Array.isArray(mediaTypes)) return mediaTypes.includes("audio") && !mediaTypes.includes("video")
+  }
+
+  return "mediaType" in details && (details.mediaType === "audio" || details.mediaType === "unknown")
+}
+
 export function allowRendererPermissions(win: BrowserWindow) {
   const webContentsId = win.webContents.id
   win.webContents.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const media = permission === "media" && audioOnly(details)
     callback(
-      rendererPermissions.has(permission) && isRendererUrl(details.requestingUrl) && webContents.id === webContentsId,
+      (rendererPermissions.has(permission) || media) &&
+        isRendererUrl(details.requestingUrl) &&
+        webContents.id === webContentsId,
     )
   })
   win.webContents.session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-    if (!rendererPermissions.has(permission)) return false
+    const media = permission === "media" && audioOnly(details)
+
+    if (!rendererPermissions.has(permission) && !media) return false
 
     if (webContents && webContents.id !== webContentsId) return false
 
-    return isRendererUrl(details.requestingUrl) || isRendererUrl(requestingOrigin)
+    return isRendererUrl(details.requestingUrl) || isRendererUrl(requestingOrigin) || isRendererUrl(details.securityOrigin ?? "")
   })
 }
 
-export function wireNavigationPolicy(win: BrowserWindow, openExternalURL: (url: string) => unknown) {
+export function wireNavigationPolicy(win: BrowserWindow, openExternalURL: (url: string) => void) {
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (!isRendererUrl(url)) openExternalURL(url)
 

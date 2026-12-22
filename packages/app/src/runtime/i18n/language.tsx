@@ -14,6 +14,7 @@ import {
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import en from "@/runtime/i18n/en"
+import { dict as arExtra } from "@/runtime/i18n/ar-extra"
 import { dict } from "@elhadry/ui/i18n/en"
 import {
   createDesktopNativeBundle,
@@ -84,7 +85,7 @@ function cookie(locale: Locale) {
 const LOCALES: readonly Locale[] = ["ar", "en"]
 
 /** The language a fresh install starts in, and the fallback for a stored locale this build no longer offers. */
-export const defaultLocale: Locale = "ar"
+export const defaultLocale: Locale = "en"
 
 const LocaleSchema = Schema.Literals(DESKTOP_NATIVE_LOCALES)
 
@@ -103,11 +104,16 @@ const base = flatten({ ...en, ...dict })
 
 const dicts = new Map<Locale, Dictionary>([["en", base]])
 
+// SAFETY: the app and UI sources flatten to string-valued leaves in the same `Dictionary` key space as `base`.
 const merge = (app: Promise<Source>, ui: Promise<Source>) =>
   Promise.all([app, ui]).then(([a, b]) => ({ ...base, ...flatten({ ...a.dict, ...b.dict }) }) as Dictionary)
 
+// SAFETY: `arExtra` only overrides keys already present in the merged Arabic dictionary.
 const loaders: Partial<Record<Exclude<Locale, "en">, () => Promise<Dictionary>>> = {
-  ar: () => merge(import("@/runtime/i18n/ar"), import("@elhadry/ui/i18n/ar")),
+  ar: () =>
+    merge(import("@/runtime/i18n/ar"), import("@elhadry/ui/i18n/ar")).then(
+      (merged) => Object.assign({}, merged, arExtra) as Dictionary,
+    ),
 }
 
 function loadDict(locale: Locale) {
@@ -117,6 +123,7 @@ function loadDict(locale: Locale) {
 
   if (locale === "en") return Promise.resolve(base)
   const load = loaders[locale]
+
   if (!load) return Promise.resolve(base)
 
   return load().then((next: Dictionary) => {
@@ -130,13 +137,14 @@ export function loadLocaleDict(locale: Locale) {
   return loadDict(locale).then(() => undefined)
 }
 
-// Arabic is the default for every install, whatever the system language is.
+// English is the default for every install, whatever the system language is.
 function detectLocale(): Locale {
   return defaultLocale
 }
 
 export function normalizeLocale(value: string): Locale {
   const locale = Option.getOrElse(Schema.decodeUnknownOption(LocaleSchema)(value), () => defaultLocale)
+
   return LOCALES.includes(locale) ? locale : defaultLocale
 }
 
@@ -145,7 +153,7 @@ export const languageSchema = Persistence.struct({
 })
 
 function readStoredLocale() {
-  if (typeof localStorage !== "object") return
+  if (typeof localStorage === "undefined") return
 
   try {
     const raw = localStorage.getItem("elhadry.global.dat:language")
@@ -184,7 +192,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
 
     const locale = createMemo(() => store.locale)
     const intl = createMemo(() => INTL[locale()])
-    const [layout, setLayout] = createStore({ direction: undefined as Direction | undefined })
+    const [layout, setLayout] = createStore<{ direction: Direction | undefined }>({ direction: undefined })
     // Direction follows the locale so settings and session surfaces mirror correctly. The sidebar,
     // titlebar, composer and wordmark opt out locally and stay pinned to LTR.
     const direction = createMemo<Direction>(() => layout.direction ?? localeDirection(locale()))
@@ -195,6 +203,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       initialValue: dicts.get(initial) ?? base,
     })
 
+    // SAFETY: `Dictionary` flattens exactly the app and UI dictionaries, so every `TranslationKey` resolves to a string.
     const t = translator(() => dictionary() ?? base, resolveTemplate) as <
       Key extends Extract<keyof Dictionary, string>,
     >(
@@ -207,6 +216,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       category: UiPluralCategory,
       params?: Record<string, string | number | boolean>,
     ) => {
+      // SAFETY: `base` and every loaded dictionary are flattened dictionaries whose leaf values are strings.
       const current = (dictionary.loading ? base : (dictionary() ?? base)) as Record<string, string>
       const candidate = `${key}.${category}`
       const fallback = `${key}.other`
@@ -227,6 +237,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       key: TranslationKey<Key>,
       params: Record<string, JSX.Element>,
     ) => {
+      // SAFETY: `base` and every loaded dictionary are flattened dictionaries whose leaf values are strings.
       const current = (dictionary.loading ? base : (dictionary() ?? base)) as Record<string, string>
 
       return richTemplateParts(current[key] ?? key, params)
@@ -237,7 +248,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
     const label = (value: Locale) => DESKTOP_NATIVE_LABELS[value]
 
     createEffect(() => {
-      if (typeof document !== "object") return
+      if (typeof document === "undefined") return
       const value = locale()
       document.documentElement.lang = intl()
       document.documentElement.dir = direction()
@@ -281,6 +292,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
 export function UiI18nBridge(props: { children?: JSX.Element }) {
   const language = useLanguage()
 
+  // SAFETY: `language.t` resolves the same merged app and UI dictionary keys that `UiI18n` expects.
   return (
     <I18nProvider
       value={{

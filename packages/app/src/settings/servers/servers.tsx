@@ -11,7 +11,6 @@ import { useServerCollectionController } from "@/servers/registry/controller"
 import { DialogServer } from "@/servers/connect/dialog"
 import { SettingsList } from "@/settings/list"
 import { isLoopback, SettingsServerTunnel } from "./tunnel"
-import { SettingsServerPassword } from "./password"
 import { ShellSetting } from "@/settings/general/general"
 import { createServerShellController } from "@/settings/general/controllers"
 import type { SettingsServer } from "./inventory"
@@ -43,9 +42,6 @@ export const SettingsServerGeneral: Component<{
             <h2 class="settings-tab-title">
               {props.nested ? props.entry.name : language.t("settings.section.server")}
             </h2>
-            <span class="text-11-regular text-v2-text-text-muted">
-              {language.t(props.nested ? "settings.server.description" : "settings.servers.description")}
-            </span>
           </div>
           <Show when={!props.nested && props.onAddServer}>
             <AddServerMenu onAddServer={() => props.onAddServer?.()} />
@@ -99,7 +95,6 @@ export const SettingsServerGeneral: Component<{
           {(server) => (
             <>
               <Show when={isLoopback(server.http.url)}>
-                <SettingsServerPassword server={server} />
                 <SettingsServerTunnel server={server} />
               </Show>
               <ServerShell server={server} />

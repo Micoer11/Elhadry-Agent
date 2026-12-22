@@ -3,9 +3,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { seed, sessionHref } from "../utils/app"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
 import { expectSessionTitle } from "../utils/waits"
-import { mockWorkspace, openSession } from "../utils/workspace"
-
-const tabs = (page: Page) => page.locator('[data-slot="titlebar-tabs"] a')
+import { mockWorkspace, openSession, sidebarProjectsStorage, sidebarSessionRow } from "../utils/workspace"
 
 for (const direction of ["ltr", "rtl"] as const) {
   test(`session header groups controls and exposes session details in ${direction}`, async ({ page }) => {
@@ -19,10 +17,10 @@ for (const direction of ["ltr", "rtl"] as const) {
     await page.goto(sessionHref(fixture.targetID))
     const header = page.locator("[data-session-title]")
     const more = header.getByRole("button", { name: "More options", exact: true })
-    const project = header.getByRole("button", { name: fixture.project.name, exact: true })
     const review = page.getByRole("button", { name: "Toggle review", exact: true })
     const details = header.getByRole("button", { name: "Session details", exact: true })
     await expect(header.getByRole("heading")).toHaveText(fixture.expected.targetTitle)
+    await expect(header.getByRole("button", { name: fixture.project.name, exact: true })).toHaveCount(0)
     await page.evaluate((direction) => document.documentElement.setAttribute("dir", direction), direction)
     await expect(review).toBeVisible()
     await expect(details).toBeVisible()
@@ -41,23 +39,21 @@ for (const direction of ["ltr", "rtl"] as const) {
       await expect(header.locator('[data-slot="session-title-child"]')).toHaveCSS("padding-right", "4px")
       await expect
         .poll(async () => {
-          const [icon, title, menu, sidebar, summary] = await Promise.all(
-            [project, header.locator('[data-slot="session-title-child"]'), more, review, details].map((control) =>
+          const [title, menu, sidebar, summary] = await Promise.all(
+            [header.locator('[data-slot="session-title-child"]'), more, review, details].map((control) =>
               control.boundingBox(),
             ),
           )
 
-          if (!icon || !title || !menu || !sidebar || !summary || !titleBounds) return false
+          if (!title || !menu || !sidebar || !summary || !titleBounds) return false
 
           if (Math.abs(title.y - titleBounds.y) > 0.5 || Math.abs(title.height - titleBounds.height) > 0.5) return false
 
           return direction === "ltr"
-            ? Math.abs(title.x - icon.x - icon.width - 2) <= 0.5 &&
-                Math.abs(menu.x - title.x - title.width - 2) <= 0.5 &&
+            ? Math.abs(menu.x - title.x - title.width - 2) <= 0.5 &&
                 menu.x + menu.width <= summary.x &&
                 summary.x + summary.width <= sidebar.x
-            : Math.abs(icon.x - title.x - title.width - 2) <= 0.5 &&
-                Math.abs(title.x - menu.x - menu.width - 2) <= 0.5 &&
+            : Math.abs(title.x - menu.x - menu.width - 2) <= 0.5 &&
                 sidebar.x + sidebar.width <= summary.x &&
                 summary.x + summary.width <= menu.x
         })
@@ -151,8 +147,13 @@ test.describe("rename", () => {
       if (request.method() === "PATCH" && match) renames.push({ sessionID: match[1]!, body: request.postDataJSON() })
     })
     await mockStressTimeline(page)
-    await page.goto("/")
-    await page.locator('[data-component="home-session-row"]').filter({ hasText: fixture.expected.targetTitle }).click()
+    await seed(page, {
+      projects: { local: [{ worktree: fixture.directory, expanded: true }] },
+      lastProject: { local: fixture.directory },
+      tabs: [fixture.targetID],
+      storage: sidebarProjectsStorage([fixture.directory]),
+    })
+    await page.goto(sessionHref(fixture.targetID))
     await expect(heading(page, fixture.expected.targetTitle)).toBeVisible()
   })
 
@@ -169,7 +170,7 @@ test.describe("rename", () => {
 
       if (commit === "click outside") await page.locator('[data-component="composer-editor"]').click()
       await expect(heading(page, "Renamed session")).toBeVisible()
-      await expect(tabs(page).filter({ hasText: "Renamed session" })).toBeVisible()
+      await expect(sidebarSessionRow(page, "Renamed session")).toBeVisible()
       await expect.poll(() => renames).toEqual([{ sessionID: fixture.targetID, body: { title: "Renamed session" } }])
       await page.reload()
       await expect(heading(page, "Renamed session")).toBeVisible()
@@ -205,53 +206,59 @@ test.describe("rename", () => {
     await expect(page.getByText("Request failed", { exact: true })).toBeVisible()
     await expect(input).toBeEnabled()
     await expect(input).toHaveValue("Retry this title")
-    await expect(tabs(page).filter({ hasText: fixture.expected.targetTitle })).toBeVisible()
+    await expect(sidebarSessionRow(page, fixture.expected.targetTitle)).toBeVisible()
   })
 
-  test("renames and closes the session tab from its context menu", async ({ page }) => {
-    const tab = tabs(page).filter({ hasText: fixture.expected.targetTitle })
-    await tab.click({ button: "right" })
+  test("renames and deletes the session from the sidebar menu", async ({ page }) => {
+    const row = sidebarSessionRow(page, fixture.expected.targetTitle)
+    await expect(row).toBeVisible()
+    const wrapper = row.locator("xpath=..")
+    await row.hover()
+    await wrapper.locator('[data-action="sidebar-session-menu"]').click()
     await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeVisible()
-    await page.keyboard.press("Escape")
-    await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeHidden()
-    await expect(tab).toBeFocused()
-    await tab.press("Shift+F10")
     await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
-    const input = page.locator('[data-slot="tab-title"][contenteditable="plaintext-only"]')
-    await expect(input).toBeFocused()
-    await input.fill("Renamed from tab")
+    const input = wrapper.locator("input")
+    await expect(input).toBeVisible()
+    await input.fill("Renamed from sidebar")
     await input.press("Enter")
-    await expect(heading(page, "Renamed from tab")).toBeVisible()
-    await expect.poll(() => renames).toEqual([{ sessionID: fixture.targetID, body: { title: "Renamed from tab" } }])
+    await expect(heading(page, "Renamed from sidebar")).toBeVisible()
+    await expect.poll(() => renames).toEqual([{ sessionID: fixture.targetID, body: { title: "Renamed from sidebar" } }])
     await page.reload()
-    await expect(heading(page, "Renamed from tab")).toBeVisible()
-    const renamed = tabs(page).filter({ hasText: "Renamed from tab" })
-    await renamed.click({ button: "right" })
-    await page.getByRole("menuitem", { name: "Close tab", exact: true }).click()
-    await expect(renamed).toBeHidden()
-    await page.getByRole("button", { name: "Home", exact: true }).click()
-    await expect(
-      page.locator('[data-component="home-session-row"]').filter({ hasText: "Renamed from tab" }),
-    ).toBeVisible()
+    await expect(heading(page, "Renamed from sidebar")).toBeVisible()
+    const renamed = sidebarSessionRow(page, "Renamed from sidebar")
+    await expect(renamed).toBeVisible()
+    await renamed.hover()
+    await renamed.locator("xpath=..").locator('[data-action="sidebar-session-menu"]').click()
+    await page.getByRole("menuitem", { name: "Delete session", exact: true }).click()
+    await expect(renamed).toHaveCount(0)
+    await expect(page).toHaveURL(/\/new-session\?draftId=/)
+    await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
   })
 
-  test("renames an inactive tab without switching sessions", async ({ page }) => {
-    await page.getByRole("button", { name: "Home", exact: true }).click()
-    await page.locator('[data-component="home-session-row"]').filter({ hasText: fixture.expected.sourceTitle }).click()
+  test("renames an inactive session from the sidebar without switching sessions", async ({ page }) => {
+    await page.goto(sessionHref(fixture.sourceID))
     await expect(heading(page, fixture.expected.sourceTitle)).toBeVisible()
-    await tabs(page).filter({ hasText: fixture.expected.targetTitle }).click({ button: "right" })
+    const row = sidebarSessionRow(page, fixture.expected.targetTitle)
+    await expect(row).toBeVisible()
+    const wrapper = row.locator("xpath=..")
+    await row.hover()
+    await wrapper.locator('[data-action="sidebar-session-menu"]').click()
     await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
-    const input = page.locator('[data-slot="tab-title"][contenteditable="plaintext-only"]')
-    await expect(input).toBeFocused()
-    await input.fill("Inactive tab renamed")
+    const input = wrapper.locator("input")
+    await expect(input).toBeVisible()
+    await input.fill("Inactive session renamed")
     await input.press("Tab")
     await expect(heading(page, fixture.expected.sourceTitle)).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`/session/${fixture.sourceID}$`))
-    await tabs(page).filter({ hasText: "Inactive tab renamed" }).click()
-    await expect(heading(page, "Inactive tab renamed")).toBeVisible()
-    expect(renames).toEqual([{ sessionID: fixture.targetID, body: { title: "Inactive tab renamed" } }])
+    const renamed = sidebarSessionRow(page, "Inactive session renamed")
+    await expect(renamed).toBeVisible()
+    await renamed.click()
+    await expect(heading(page, "Inactive session renamed")).toBeVisible()
+    await expect.poll(() => renames).toEqual([
+      { sessionID: fixture.targetID, body: { title: "Inactive session renamed" } },
+    ])
     await page.reload()
-    await expect(heading(page, "Inactive tab renamed")).toBeVisible()
+    await expect(heading(page, "Inactive session renamed")).toBeVisible()
   })
 })
 

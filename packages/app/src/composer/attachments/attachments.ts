@@ -6,6 +6,7 @@ import { uuid } from "@/runtime/persistence/uuid"
 import type { ComposerPrompt } from "../types"
 import type { ImageAttachmentPart, PathAttachmentPart } from "../state"
 import type { AttachmentDestination } from "./destination"
+import { composerMediaKind } from "./media-kind"
 import { uploads } from "./uploads"
 
 type PromptTarget = {
@@ -17,14 +18,14 @@ type PromptTarget = {
 export type ComposerAttachmentConfig = {
   picker?: (
     options: { defaultPath?: string; multiple?: boolean; accept?: string[] },
-    onFile: (file: File) => Promise<unknown>,
+    onFile: (file: File) => Promise<boolean>,
   ) => Promise<void>
   directory: () => string
   destination: () => AttachmentDestination
   isDialogActive: () => boolean
   duplicate: () => void
-  onError: (error: unknown) => void
-  onUploadError: (error: unknown) => void
+  onError: (error: Error) => void
+  onUploadError: (error: Error) => void
   readClipboardImage?: () => Promise<File | null>
   getPathForFile?: (file: File) => string
   onDragCancel?: (callback: () => void) => () => void
@@ -124,13 +125,16 @@ export function createComposerAttachments(
     destination: AttachmentDestination,
   ) => {
     const id = uuid()
+    const previewKind = composerMediaKind(mime, file.name)
+    const previewUrl = previewKind ? URL.createObjectURL(file) : undefined
+
     setPending("ids", (ids) => [...ids, id])
 
     const path = await uploads
-      .track({ id, filename: file.name, mime, size: file.size }, (report, signal) =>
+      .track({ id, filename: file.name, mime, size: file.size, previewUrl, previewKind }, (report, signal) =>
         destination.upload(file, report, signal),
       )
-      .catch((error: unknown) => {
+      .catch((error: Error) => {
         input.onUploadError(error)
 
         return undefined
@@ -195,7 +199,7 @@ export function createComposerAttachments(
       return
     }
 
-    if (typeof document.execCommand === "function" && document.execCommand("insertText", false, text)) return
+    if (document.execCommand?.("insertText", false, text)) return
     put()
   }
 

@@ -183,6 +183,106 @@
         "summary": "Read the local server password"
       }
     },
+    "/api/preferences": {
+      "get": {
+        "tags": ["server"],
+        "operationId": "server.preferences",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ServerPreferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Return server-wide preferences shared by every client connected to this server, such as locale.",
+        "summary": "Read shared preferences"
+      }
+    },
+    "/api/preferences/update": {
+      "post": {
+        "tags": ["server"],
+        "operationId": "server.savePreferences",
+        "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "required": false
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ServerPreferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Store server-wide preferences shared by every client connected to this server.",
+        "summary": "Update shared preferences"
+      }
+    },
     "/api/location": {
       "get": {
         "tags": ["location"],
@@ -5350,6 +5450,14 @@
                       "minimum": 0,
                       "maximum": 9007199254740991
                     }
+                  },
+                  "references": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
                   }
                 },
                 "required": ["indexes"],
@@ -5597,6 +5705,116 @@
         },
         "description": "Retrieve the model used when a session has no explicit model selection.",
         "summary": "Get default model"
+      }
+    },
+    "/api/model/refresh": {
+      "post": {
+        "tags": ["model"],
+        "operationId": "model.refresh",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "directory": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location.PublicRef"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "refreshed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["refreshed"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["location", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Fetch the latest model catalog from models.dev, retrying transient network errors. On failure the previously saved catalog stays in place.",
+        "summary": "Refresh model catalog"
       }
     },
     "/api/experimental/generate/text": {
@@ -6468,17 +6686,24 @@
             }
           },
           "404": {
-            "description": "LocationNotFoundError",
+            "description": "ProviderNotFoundError | LocationNotFoundError",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProviderNotFoundErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                    }
+                  ]
                 }
               }
             }
           }
         },
-        "description": "List the models an OpenAI-compatible endpoint serves, for the custom-provider dialog.",
+        "description": "List the models an OpenAI-compatible endpoint serves, for the custom-provider dialog and provider refreshes.",
         "summary": "Discover models",
         "requestBody": {
           "content": {
@@ -10414,6 +10639,108 @@
         }
       }
     },
+    "/api/experimental/fs/mkdir": {
+      "post": {
+        "tags": ["filesystem"],
+        "operationId": "experimental.fs.mkdir",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "directory": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "An absolute path or a path relative to the requested location. Missing parent directories are created."
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location.PublicRef"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FileSystem.Write"
+                    }
+                  },
+                  "required": ["location", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Create a directory at an absolute path or a path relative to the requested location, including missing parent directories, and return the resolved absolute path. Experimental: may change without compatibility guarantees.",
+        "summary": "Create directory"
+      }
+    },
     "/api/experimental/fs/watch": {
       "post": {
         "tags": ["filesystem"],
@@ -10503,8 +10830,8 @@
             }
           }
         },
-        "description": "Watch one file relative to the requested location for 24 hours, publishing filesystem.changed on that location when it changes. Watching an already watched file resets its expiry. Paths follow read confinement. Experimental: may change without compatibility guarantees.",
-        "summary": "Watch file",
+        "description": "Watch a file or directory relative to the requested location for 24 hours, publishing filesystem.changed on that location when it changes. A directory watch covers every descendant. Watching an already watched path resets its expiry. Paths follow read confinement. Experimental: may change without compatibility guarantees.",
+        "summary": "Watch file or directory",
         "requestBody": {
           "content": {
             "application/json": {
@@ -10513,7 +10840,19 @@
                 "properties": {
                   "path": {
                     "type": "string",
-                    "description": "A file path relative to the requested location."
+                    "description": "A file or directory path relative to the requested location."
+                  },
+                  "type": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["file", "directory"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "What to watch. A directory watch covers every descendant and publishes an event for each change; defaults to file."
                   }
                 },
                 "required": ["path"],
@@ -10595,8 +10934,8 @@
             }
           }
         },
-        "description": "Stop watching one file relative to the requested location. Experimental: may change without compatibility guarantees.",
-        "summary": "Unwatch file",
+        "description": "Stop watching a file or directory relative to the requested location. Experimental: may change without compatibility guarantees.",
+        "summary": "Unwatch file or directory",
         "requestBody": {
           "content": {
             "application/json": {
@@ -10605,7 +10944,19 @@
                 "properties": {
                   "path": {
                     "type": "string",
-                    "description": "A file path relative to the requested location."
+                    "description": "A file or directory path relative to the requested location."
+                  },
+                  "type": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["file", "directory"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "What to watch. A directory watch covers every descendant and publishes an event for each change; defaults to file."
                   }
                 },
                 "required": ["path"],
@@ -16232,6 +16583,102 @@
         "summary": "VCS diff"
       }
     },
+    "/api/vcs/revert": {
+      "post": {
+        "tags": ["vcs"],
+        "operationId": "vcs.revert",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "directory": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Restore the listed files, or every uncommitted change in the requested location when files is omitted, to their last committed state. Reverting never rewrites commits: tracked changes are restored from HEAD and untracked files are deleted. Fails before the first commit or when a listed file has no uncommitted change.",
+        "summary": "Revert working changes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Vcs.RevertInput"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/debug/heap-dump": {
       "post": {
         "tags": ["debug"],
@@ -16933,7 +17380,7 @@
             }
           }
         },
-        "description": "Return the Elhadry Go allowance and Console budgets of the Elhadry Console workspace the location is signed in to, or null when it isn't signed in.",
+        "description": "Return the OpenCode Go allowance and Console budgets of the OpenCode Console workspace the location is signed in to, or null when it isn't signed in.",
         "summary": "Get usage limits"
       }
     },
@@ -18645,6 +19092,10 @@
           },
           "encoding": {
             "$ref": "#/components/schemas/Provider.Encoding"
+          },
+          "discovery": {
+            "type": "string",
+            "enum": ["always"]
           }
         },
         "allOf": [
@@ -18709,6 +19160,12 @@
           "name": {
             "type": "string"
           },
+          "env": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "package": {
             "type": "string"
           },
@@ -18740,6 +19197,33 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "temperature": {
+                      "type": "boolean"
+                    },
+                    "reasoning": {
+                      "$ref": "#/components/schemas/Config.Model.Reasoning"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "limit": {
+                  "type": "object",
+                  "properties": {
+                    "context": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "input": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "output": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "additionalProperties": false
@@ -22796,8 +23280,25 @@
       "Provider.DiscoverModelsInput": {
         "type": "object",
         "properties": {
+          "providerID": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Provider.ID"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "baseURL": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "apiKey": {
             "anyOf": [
@@ -22823,7 +23324,6 @@
             ]
           }
         },
-        "required": ["baseURL"],
         "additionalProperties": false
       },
       "Provider.DiscoveredCapabilities": {
@@ -23084,6 +23584,10 @@
           },
           "encoding": {
             "$ref": "#/components/schemas/Provider.Encoding"
+          },
+          "discovery": {
+            "type": "string",
+            "enum": ["always"]
           }
         },
         "allOf": [
@@ -23898,6 +24402,36 @@
           }
         },
         "required": ["version", "pid", "urls", "paths"],
+        "additionalProperties": false
+      },
+      "ServerPreferences": {
+        "type": "object",
+        "properties": {
+          "locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
         "additionalProperties": false
       },
       "ServiceUnavailableErrorEncoded": {
@@ -26170,6 +26704,25 @@
       "Vcs.Mode": {
         "type": "string",
         "enum": ["working", "branch", "committed"]
+      },
+      "Vcs.RevertInput": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "Vcs.Untracked": {
         "type": "string",

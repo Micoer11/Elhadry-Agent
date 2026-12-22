@@ -3,6 +3,7 @@ import { benchmark, expect } from "../benchmark"
 import { mockOpenCodeServer } from "../../utils/mock-server"
 import { fixture, installStressSessionTabs, installTimelineSettings } from "../../utils/session-fixture"
 import { sessionHref } from "../../utils/app"
+import { sidebarSessionRow } from "../../utils/workspace"
 import { completedAnswer } from "../../../../session-ui/performance/markdown-lifetime/answer"
 import { installMarkdownGate } from "./probe"
 
@@ -66,14 +67,14 @@ for (const size of ["typical", "large"]) {
     await prefetched
     const source = page.locator(`[data-timeline-part-id="${sourcePart}"] [data-component="markdown"]`)
     await expect(source).toHaveAttribute("data-markdown-ready", "")
-    await page.locator(`[data-slot="titlebar-tabs"] a[href="${sessionHref(fixture.targetID)}"]`).click()
+    await sidebarSessionRow(page, fixture.expected.targetTitle).click()
     await page.waitForFunction(() => window.markdownGate.held)
     await expect(page.locator(`[data-timeline-part-id="${targetPart}"]`)).toBeAttached()
     const cdp = await page.context().newCDPSession(page)
     await cdp.send("Performance.enable")
     const before = await cdp.send("Performance.getMetrics")
     await page.evaluate(() => window.markdownGate.arm())
-    await page.locator(`[data-slot="titlebar-tabs"] a[href="${sessionHref(fixture.sourceID)}"]`).click()
+    await sidebarSessionRow(page, fixture.expected.sourceTitle).click()
     await expect(source).toHaveAttribute("data-markdown-ready", "")
     await expect(source.getByRole("heading", { name: "Current destination" })).toBeVisible()
     await expect(page.locator(`[data-timeline-part-id="${targetPart}"]`)).toHaveCount(0)

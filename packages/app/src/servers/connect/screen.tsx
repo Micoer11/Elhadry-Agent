@@ -3,8 +3,8 @@ import { createStore } from "solid-js/store"
 import { useMutation } from "@tanstack/solid-query"
 import { Button } from "@elhadry/ui/button"
 import { Icon } from "@elhadry/ui/icon"
+import { Mark } from "@elhadry/ui/logo"
 import { TextInput } from "@elhadry/ui/text-input"
-import { Wordmark } from "@elhadry/ui/wordmark"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useCheckServerHealth } from "@/runtime/server/health"
@@ -118,177 +118,223 @@ export function ConnectServerScreen(props: { url?: string } = {}) {
     request.mutate()
   }
 
+  const appName = () => language.t("desktop.menu.app")
+
+  const Brand = (props: { class?: string }) => (
+    <div class={`server-connect-brand ${props.class ?? ""}`} role="img" aria-label={appName()}>
+      <span class="server-connect-brand-tile">
+        <Mark class="server-connect-glyph server-connect-glyph--tile" />
+      </span>
+      <span class="server-connect-brand-name">{appName()}</span>
+    </div>
+  )
+
   return (
     <main data-component="connect-server" aria-labelledby="server-connect-title">
-      <div class="server-connect-content">
-        <div class="server-connect-brand" role="img" aria-label={language.t("desktop.menu.app")}>
-          <Wordmark />
-        </div>
-        <header>
-          <h1 id="server-connect-title">{language.t("server.connect.title")}</h1>
-          <p>
-            {language.t(
-              state.method === "link"
-                ? "server.connect.description.pairing"
-                : platform.platform === "web"
-                  ? "server.connect.description.web"
-                  : "server.connect.description",
-            )}
-          </p>
-        </header>
-        <Show
-          when={!state.scanning}
-          fallback={
-            <Suspense fallback={<p role="status">{language.t("server.connect.camera.starting")}</p>}>
-              <PairingScanner
-                redeem={redeem}
-                onCancel={() => {
-                  setState("scanning", false)
-                  void camera.refetch()
-                }}
-                onScan={(link) => {
-                  setState({ method: "link", link, error: "", scanning: false })
-                  request.mutate()
-                }}
-              />
-            </Suspense>
-          }
-        >
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              submit()
-            }}
-          >
+      <div class="server-connect-backdrop" aria-hidden="true">
+        <span class="server-connect-orb server-connect-orb--blue" />
+        <span class="server-connect-orb server-connect-orb--cyan" />
+        <span class="server-connect-grid" />
+      </div>
+      <section class="server-connect-shell">
+        <aside class="server-connect-hero">
+          <Brand />
+          <div class="server-connect-art" aria-hidden="true">
+            <span class="server-connect-ring server-connect-ring--outer" />
+            <span class="server-connect-ring server-connect-ring--inner" />
+            <span class="server-connect-art-star server-connect-art-star--main">
+              <Mark class="server-connect-glyph" />
+            </span>
+            <span class="server-connect-art-star server-connect-art-star--a">
+              <Mark class="server-connect-glyph" />
+            </span>
+            <span class="server-connect-art-star server-connect-art-star--b">
+              <Mark class="server-connect-glyph" />
+            </span>
+            <span class="server-connect-art-star server-connect-art-star--c">
+              <Mark class="server-connect-glyph" />
+            </span>
+            <span class="server-connect-art-star server-connect-art-star--d">
+              <Mark class="server-connect-glyph" />
+            </span>
+          </div>
+          <p class="server-connect-hero-tagline">{language.t("server.connect.tagline")}</p>
+        </aside>
+        <div class="server-connect-panel">
+          <div class="server-connect-content">
+            <Brand class="server-connect-brand--compact" />
+            <header class="server-connect-header">
+              <h1 id="server-connect-title">{language.t("server.connect.title")}</h1>
+              <p>
+                {language.t(
+                  state.method === "link"
+                    ? "server.connect.description.pairing"
+                    : platform.platform === "web"
+                      ? "server.connect.description.web"
+                      : "server.connect.description",
+                )}
+              </p>
+            </header>
             <Show
-              when={state.method === "password"}
+              when={!state.scanning}
               fallback={
-                <div class="server-connect-field">
-                  <label for="server-connect-link">{language.t("server.connect.link")}</label>
-                  <TextInput
-                    id="server-connect-link"
-                    name="link"
-                    dir="ltr"
-                    type="text"
-                    inputMode="url"
-                    autocapitalize="off"
-                    spellcheck={false}
-                    required
-                    appearance="large"
-                    placeholder={language.t("server.connect.link.placeholder")}
-                    value={state.link}
-                    disabled={request.isPending}
-                    aria-describedby={state.error ? "server-connect-error" : undefined}
-                    onInput={(event) => setState({ link: event.currentTarget.value, error: "" })}
+                <Suspense fallback={<p role="status">{language.t("server.connect.camera.starting")}</p>}>
+                  <PairingScanner
+                    redeem={redeem}
+                    onCancel={() => {
+                      setState("scanning", false)
+                      void camera.refetch()
+                    }}
+                    onScan={(link) => {
+                      setState({ method: "link", link, error: "", scanning: false })
+                      request.mutate()
+                    }}
                   />
-                </div>
+                </Suspense>
               }
             >
-              <Show when={askAddress()}>
-                <div class="server-connect-field">
-                  <label for="server-connect-url">{language.t("dialog.server.add.url")}</label>
-                  <TextInput
-                    id="server-connect-url"
-                    name="server"
-                    dir="ltr"
-                    type="text"
-                    inputMode="url"
-                    autocomplete="url"
-                    autocapitalize="off"
-                    spellcheck={false}
-                    required
-                    appearance="large"
-                    placeholder={language.t("dialog.server.add.placeholder")}
-                    value={state.url}
-                    disabled={request.isPending}
-                    aria-describedby={state.error ? "server-connect-error" : undefined}
-                    onInput={(event) => setState({ url: event.currentTarget.value, error: "" })}
-                  />
-                </div>
-              </Show>
-              <div class="server-connect-field">
-                <label for="server-connect-password">{language.t("dialog.server.add.password")}</label>
-                <div class="server-connect-password">
-                  <TextInput
-                    id="server-connect-password"
-                    name="password"
-                    type={state.reveal ? "text" : "password"}
-                    autocomplete="current-password"
-                    appearance="large"
-                    value={state.password}
-                    disabled={request.isPending}
-                    aria-describedby="server-connect-password-hint"
-                    onInput={(event) => setState({ password: event.currentTarget.value, error: "" })}
-                  />
-                  <button
-                    type="button"
-                    class="server-connect-reveal"
-                    aria-pressed={state.reveal}
-                    aria-label={language.t(
-                      state.reveal ? "server.connect.password.hide" : "server.connect.password.show",
-                    )}
-                    onClick={() => setState("reveal", !state.reveal)}
-                  >
-                    <Icon name="eye" size="small" />
-                  </button>
-                </div>
-                <p id="server-connect-password-hint" class="server-connect-hint">
-                  {language.t(
-                    platform.platform === "web"
-                      ? "server.connect.password.hint.web"
-                      : "server.connect.password.hint",
-                  )}
-                </p>
-              </div>
-            </Show>
-           <Show when={state.error}>
-              <p id="server-connect-error" class="server-connect-error" role="alert">
-                {state.error}
-              </p>
-            </Show>
-            <Show when={platform.platform !== "web"}>
-              <ConnectMethodSwitch
-                method={state.method}
-                disabled={request.isPending}
-                onChange={(method) => setState({ method, error: "" })}
-              />
-            </Show>
-            <Button
-              type="submit"
-              variant="contrast"
-              size="large"
-              disabled={request.isPending || !(state.method === "link" ? state.link : state.url).trim()}
-            >
-              {language.t(request.isPending ? "dialog.server.add.checking" : "server.connect.button")}
-            </Button>
-          </form>
-          <Show
-            when={state.method === "link" && (platform.platform === "web" || camera.available.latest || camera.available.loading)}
-          >
-            <Show
-              when={platform.platform === "web" || camera.available.latest}
-              fallback={<p>{language.t(cameraHint())}</p>}
-            >
-              <Show when={platform.platform !== "web"}>
-                <Button
-                  variant="neutral"
-                  size="large"
-                  disabled={request.isPending || !camera.available.latest}
-                  onClick={() => setState("scanning", true)}
+              <form
+                class="server-connect-form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  submit()
+                }}
+              >
+                <Show
+                  when={state.method === "password"}
+                  fallback={
+                    <div class="server-connect-field">
+                      <label for="server-connect-link">{language.t("server.connect.link")}</label>
+                      <TextInput
+                        id="server-connect-link"
+                        name="link"
+                        dir="ltr"
+                        type="text"
+                        inputMode="url"
+                        autocapitalize="off"
+                        spellcheck={false}
+                        required
+                        appearance="large"
+                        placeholder={language.t("server.connect.link.placeholder")}
+                        value={state.link}
+                        disabled={request.isPending}
+                        aria-describedby={state.error ? "server-connect-error" : undefined}
+                        onInput={(event) => setState({ link: event.currentTarget.value, error: "" })}
+                      />
+                    </div>
+                  }
                 >
-                  {language.t("server.connect.scan")}
+                  <Show when={askAddress()}>
+                    <div class="server-connect-field">
+                      <label for="server-connect-url">{language.t("dialog.server.add.url")}</label>
+                      <TextInput
+                        id="server-connect-url"
+                        name="server"
+                        dir="ltr"
+                        type="text"
+                        inputMode="url"
+                        autocomplete="url"
+                        autocapitalize="off"
+                        spellcheck={false}
+                        required
+                        appearance="large"
+                        placeholder={language.t("dialog.server.add.placeholder")}
+                        value={state.url}
+                        disabled={request.isPending}
+                        aria-describedby={state.error ? "server-connect-error" : undefined}
+                        onInput={(event) => setState({ url: event.currentTarget.value, error: "" })}
+                      />
+                    </div>
+                  </Show>
+                  <div class="server-connect-field">
+                    <label for="server-connect-password">{language.t("dialog.server.add.password")}</label>
+                    <div class="server-connect-password">
+                      <TextInput
+                        id="server-connect-password"
+                        name="password"
+                        type={state.reveal ? "text" : "password"}
+                        autocomplete="current-password"
+                        appearance="large"
+                        value={state.password}
+                        disabled={request.isPending}
+                        aria-describedby="server-connect-password-hint"
+                        onInput={(event) => setState({ password: event.currentTarget.value, error: "" })}
+                      />
+                      <button
+                        type="button"
+                        class="server-connect-reveal"
+                        aria-pressed={state.reveal}
+                        aria-label={language.t(
+                          state.reveal ? "server.connect.password.hide" : "server.connect.password.show",
+                        )}
+                        onClick={() => setState("reveal", !state.reveal)}
+                      >
+                        <Icon name="eye" size="small" />
+                      </button>
+                    </div>
+                    <p id="server-connect-password-hint" class="server-connect-hint">
+                      {language.t(
+                        platform.platform === "web"
+                          ? "server.connect.password.hint.web"
+                          : "server.connect.password.hint",
+                      )}
+                    </p>
+                  </div>
+                </Show>
+                <Show when={state.error}>
+                  <p id="server-connect-error" class="server-connect-error" role="alert">
+                    {state.error}
+                  </p>
+                </Show>
+                <Show when={platform.platform !== "web"}>
+                  <ConnectMethodSwitch
+                    method={state.method}
+                    disabled={request.isPending}
+                    onChange={(method) => setState({ method, error: "" })}
+                  />
+                </Show>
+                <Button
+                  class="server-connect-submit"
+                  type="submit"
+                  variant="contrast"
+                  size="large"
+                  disabled={request.isPending || !(state.method === "link" ? state.link : state.url).trim()}
+                >
+                  {language.t(request.isPending ? "dialog.server.add.checking" : "server.connect.button")}
                 </Button>
+              </form>
+              <Show
+                when={
+                  state.method === "link" && (platform.platform === "web" || camera.available.latest || camera.available.loading)
+                }
+              >
+                <Show
+                  when={platform.platform === "web" || camera.available.latest}
+                  fallback={<p class="server-connect-hint">{language.t(cameraHint())}</p>}
+                >
+                  <Show when={platform.platform !== "web"}>
+                    <Button
+                      class="server-connect-scan"
+                      variant="neutral"
+                      size="large"
+                      disabled={request.isPending || !camera.available.latest}
+                      onClick={() => setState("scanning", true)}
+                    >
+                      {language.t("server.connect.scan")}
+                    </Button>
+                  </Show>
+                </Show>
+              </Show>
+              <Show when={state.method === "link"}>
+                <footer class="server-connect-pair">
+                  <p>{language.t("server.connect.pair.link")}</p>
+                  <code dir="ltr">elhadry pair</code>
+                </footer>
               </Show>
             </Show>
-          </Show>
-          <Show when={state.method === "link"}>
-            <footer>
-              <p>{language.t("server.connect.pair.link")}</p>
-              <code dir="ltr">elhadry pair</code>
-            </footer>
-          </Show>
-        </Show>
-      </div>
+          </div>
+        </div>
+      </section>
     </main>
   )
 }

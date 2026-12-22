@@ -54,6 +54,7 @@
     "./providers/deepgram": "./src/providers/deepgram.ts",
     "./providers/deepinfra": "./src/providers/deepinfra.ts",
     "./providers/deepseek": "./src/providers/deepseek.ts",
+    "./providers/deepseek-account": "./src/providers/deepseek-account.ts",
     "./providers/digitalocean": "./src/providers/digitalocean.ts",
     "./providers/digitalocean/decisions": "./src/providers/digitalocean/decisions.ts",
     "./providers/digitalocean/images": "./src/providers/digitalocean/images.ts",

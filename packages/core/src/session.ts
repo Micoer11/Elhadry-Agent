@@ -36,6 +36,7 @@ import {
   InvalidListCursorError,
   MessageDecodeError,
   MessageNotFoundError,
+  ModelLockedError,
   NotFoundError,
   PromptConflictError,
   SkillNotFoundError,
@@ -111,6 +112,7 @@ export {
   InvalidListCursorError,
   MessageDecodeError,
   MessageNotFoundError,
+  ModelLockedError,
   NotFoundError,
   PromptConflictError,
   SkillNotFoundError,
@@ -194,7 +196,10 @@ export interface Interface {
     follow?: boolean
   }) => Stream.Stream<SessionEvent.DurableEvent | EventLog.Synced, NotFoundError>
   readonly switchAgent: (input: { sessionID: SessionSchema.ID; agent: Agent.ID }) => Effect.Effect<void, NotFoundError>
-  readonly switchModel: (input: { sessionID: SessionSchema.ID; model: Model.Ref }) => Effect.Effect<void, NotFoundError>
+  readonly switchModel: (input: {
+    sessionID: SessionSchema.ID
+    model: Model.Ref
+  }) => Effect.Effect<void, NotFoundError | ModelLockedError>
   readonly rename: (input: { sessionID: SessionSchema.ID; title: string }) => Effect.Effect<void, NotFoundError>
   readonly archive: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
   readonly unarchive: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
@@ -263,11 +268,12 @@ export interface Interface {
     sessionID: SessionSchema.ID
     messageID: SessionMessage.ID
   }) => Effect.Effect<void, NotFoundError | MessageNotFoundError | BusyError>
-  /** Deletes individual attachments from a user message. */
+  /** Deletes individual attachments and path references from a user message. */
   readonly removeMessageFiles: (input: {
     sessionID: SessionSchema.ID
     messageID: SessionMessage.ID
     indexes: ReadonlyArray<number>
+    references?: ReadonlyArray<number>
   }) => Effect.Effect<void, NotFoundError | MessageNotFoundError>
 }
 

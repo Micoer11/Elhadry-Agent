@@ -1,4 +1,7 @@
 import { expect, type Page } from "@playwright/test"
+import type { Schema } from "effect"
+import type { SessionInfo } from "@elhadry/client/promise"
+import { comparablePath } from "@elhadry/util/path"
 import {
   NO_PROVIDER,
   REMOTE_SERVER,
@@ -15,14 +18,28 @@ import {
 import { mockOpenCodeServer, type MockServerConfig } from "./mock-server"
 import { APP_READY_TIMEOUT, expectSessionTitle } from "./waits"
 
+type WorkspaceProjectSeed = {
+  id?: string
+  name?: string
+  worktree?: string
+  canonical?: string
+  vcs?: string
+  icon?: { url?: string; color?: string; override?: string }
+  commands?: { start?: string }
+  time?: { created: number; updated: number; active?: number; archived?: number }
+  sandboxes?: string[]
+}
+
+type WorkspaceSessionSeed = Partial<SessionInfo> & { id: string; directory?: string; created?: number }
+
 export type WorkspaceInput = Partial<Omit<MockServerConfig, "directory" | "project" | "sessions" | "server">> & {
   // Names the directory `C:/OpenCode/<name>`, project `proj_<slug>`, and default session `ses_<slug>`.
   name: string
   directory?: string
   // Merged over the default project.
-  project?: Record<string, unknown>
+  project?: WorkspaceProjectSeed
   // Defaults to one session titled `name`. Omitted fields come from `session()`.
-  sessions?: ({ id: string; title?: string } & Record<string, unknown>)[]
+  sessions?: WorkspaceSessionSeed[]
   // Merged over the default seed: the project expanded and last opened, and a tab for every session.
   seed?: SeedInput
 }
@@ -31,7 +48,7 @@ export type WorkspaceInput = Partial<Omit<MockServerConfig, "directory" | "proje
 export async function mockWorkspace(page: Page, input: WorkspaceInput) {
   const slug = input.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")
   const directory = input.directory ?? `C:/OpenCode/${input.name}`
-  const projectID = typeof input.project?.id === "string" ? input.project.id : `proj_${slug}`
+  const projectID = input.project?.id ?? `proj_${slug}`
 
   const sessions = (input.sessions ?? [{ id: `ses_${slug}`, title: input.name }]).map((item) =>
     session({ directory, projectID, ...item }),
@@ -70,6 +87,39 @@ export async function openSession(page: Page, input: WorkspaceInput & { sessionI
   return { ...workspace, session: target, editor }
 }
 
+// Expands a sidebar project by name, clicking its toggle when the sidebar starts collapsed.
+export async function expandSidebarProject(page: Page, project?: string) {
+  const toggle = project
+    ? page.locator('[data-action="sidebar-project-toggle"]').filter({ hasText: project })
+    : page.locator('[data-action="sidebar-project-toggle"]')
+
+  await expect(toggle).toBeVisible({ timeout: APP_READY_TIMEOUT })
+
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+}
+
+export function sidebarSessionRow(page: Page, title: string) {
+  return page.locator(`[data-action="sidebar-project-session"][title="${title}"]`)
+}
+
+// Opens a session from the shell sidebar, expanding its project first.
+export async function openSidebarSession(page: Page, title: string, project?: string) {
+  await expandSidebarProject(page, project)
+  const row = sidebarSessionRow(page, title)
+  await expect(row).toBeVisible({ timeout: APP_READY_TIMEOUT })
+  await row.click()
+}
+
+// Seeds sidebar project expansion for directories a test switches between.
+export function sidebarProjectsStorage(directories: string[]) {
+  return {
+    "elhadry.window.browser.dat:sidebar-projects": {
+      expanded: Object.fromEntries(directories.map((directory) => [comparablePath(directory), true])),
+    },
+  }
+}
+
 // Opens a new-session draft (no sessions by default) and waits until its composer accepts input.
 export async function openDraft(page: Page, input: WorkspaceInput & { draftID?: string }) {
   const draftID = input.draftID ?? `draft_${input.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`
@@ -90,9 +140,9 @@ export async function openDraft(page: Page, input: WorkspaceInput & { draftID?: 
 export async function openWorktreeDraft(page: Page, input: WorkspaceInput & { draftID?: string }) {
   const worktree = Promise.withResolvers<{ status: number; json: unknown }>()
   const calls: string[] = []
-  const worktreeRequests: { url: URL; body: Record<string, unknown> }[] = []
-  const creates: Record<string, unknown>[] = []
-  const prompts: { sessionID: string; body: Record<string, unknown> }[] = []
+  const worktreeRequests: { url: URL; body: Schema.JsonObject }[] = []
+  const creates: Schema.JsonObject[] = []
+  const prompts: { sessionID: string; body: Schema.JsonObject }[] = []
   page.on("request", (request) => {
     if (request.method() !== "POST") return
     const url = new URL(request.url())
@@ -166,7 +216,7 @@ export async function mockRemoteServer(
   return mock
 }
 
-// Opens Settings from Home (through the Tabs drawer below 800px) and waits until it has focus.
+// Opens Settings (through the Tabs drawer below 800px) and waits until it has focus.
 export async function openSettings(page: Page, input: WorkspaceInput) {
   const workspace = await mockWorkspace(page, { sessions: [], ...input })
   await page.goto("/")

@@ -1,5 +1,5 @@
-import { app, BrowserWindow, nativeImage, nativeTheme } from "electron"
-import type { Path } from "effect"
+import { app, BrowserWindow, nativeImage, nativeTheme, type BrowserWindowConstructorOptions } from "electron"
+import { Predicate, type Path } from "effect"
 import { type TitlebarTheme } from "../../shared/ipc-contract"
 import { WindowFullscreenChanged, WindowPinchZoomChanged, WindowZoomChanged } from "../../shared/ipc-rpc/events"
 import { emitIpcEvent } from "../ipc-events"
@@ -7,7 +7,7 @@ import { APP_DISPLAY_NAME } from "../constants"
 import type { DesktopPaths } from "../paths"
 import { BACKGROUND_COLOR_KEY, PINCH_ZOOM_ENABLED_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
-import { storedBackgroundColor, titlebarOverlay, tone } from "./defaults"
+import { storedBackgroundColor } from "./defaults"
 
 const titlebarThemes = new WeakMap<BrowserWindow, Partial<TitlebarTheme>>()
 
@@ -20,25 +20,10 @@ const minZoomLevel = 0.2
 let backgroundColor: string | undefined
 
 export function windowAppearance(path: Path.Path, paths: DesktopPaths.Resolved) {
-  const mode = tone()
-
-  return {
+  const options: BrowserWindowConstructorOptions = {
     title: APP_DISPLAY_NAME,
     icon: iconPath(path, paths),
     backgroundColor: backgroundColor ?? storedBackgroundColor(),
-    ...(process.platform === "darwin"
-      ? {
-          titleBarStyle: "hidden" as const,
-          trafficLightPosition: { x: 14, y: 14 },
-        }
-      : {}),
-    ...(process.platform === "win32"
-      ? {
-          frame: false,
-          titleBarStyle: "hidden" as const,
-          titleBarOverlay: overlay({ mode }),
-        }
-      : {}),
     webPreferences: {
       preload: paths.preloadPath,
       contextIsolation: true,
@@ -46,6 +31,16 @@ export function windowAppearance(path: Path.Path, paths: DesktopPaths.Resolved) 
       sandbox: true,
     },
   }
+
+  if (process.platform === "darwin") {
+    options.titleBarStyle = "hidden"
+    options.trafficLightPosition = { x: 14, y: 14 }
+  } else if (process.platform === "win32") {
+    options.frame = false
+    options.titleBarStyle = "hidden"
+  }
+
+  return options
 }
 
 export function setDockIcon(path: Path.Path, paths: DesktopPaths.Resolved) {
@@ -70,7 +65,7 @@ export function setBackgroundColor(color: string) {
 export function getBackgroundColor() {
   const stored = getStore().get(BACKGROUND_COLOR_KEY)
 
-  return backgroundColor ?? (typeof stored === "string" ? stored : undefined)
+  return backgroundColor ?? (Predicate.isString(stored) ? stored : undefined)
 }
 
 export function setTitlebar(win: BrowserWindow, theme: Partial<TitlebarTheme> = {}) {
@@ -84,9 +79,8 @@ export function setTitlebar(win: BrowserWindow, theme: Partial<TitlebarTheme> = 
   updateTitlebar(win)
 }
 
-export function updateTitlebar(win: BrowserWindow) {
-  if (process.platform !== "win32") return
-  win.setTitleBarOverlay(overlay(titlebarThemes.get(win), win.webContents.getZoomFactor()))
+export function updateTitlebar(_win: BrowserWindow) {
+  // Windows uses the renderer-drawn caption bar, so there is no native overlay to update.
 }
 
 export function setPinchZoomEnabled(enabled: boolean) {
@@ -144,10 +138,6 @@ function iconsDir(path: Path.Path, paths: DesktopPaths.Resolved) {
 
 function iconPath(path: Path.Path, paths: DesktopPaths.Resolved) {
   return path.join(iconsDir(path, paths), `icon.${process.platform === "win32" ? "ico" : "png"}`)
-}
-
-function overlay(theme: Partial<TitlebarTheme> = {}, zoom = 1) {
-  return titlebarOverlay(theme.mode ?? tone(), zoom)
 }
 
 function clampZoom(value: number) {

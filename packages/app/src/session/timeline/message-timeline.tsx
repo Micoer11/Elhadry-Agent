@@ -25,7 +25,7 @@ import { isWorkspaceDirectory } from "@/workspaces/paths"
 import { parseCommentNote, readPromptPresentation } from "@/composer/comment-note"
 import { parseVoiceDelegation } from "./voice-delegation"
 import { useCommand } from "@/shell/commands/command"
-import { SessionAncestorTrail, SessionProjectMenu, SessionTitleHeader } from "../session-identity-header"
+import { SessionAncestorTrail, SessionTitleHeader } from "../session-identity-header"
 import { SessionHeaderSpacer } from "@/session/header/session-header"
 import { SessionRunningMenu } from "@/session/header/session-running-menu"
 import { SessionSizeIndicator } from "@/session/header/session-size-indicator"
@@ -156,14 +156,6 @@ function MessageTimelineView(
 
   const workspaceSession = createMemo(() => isWorkspaceDirectory(project(), sessionDirectory()))
 
-  const headerProject = createMemo(() => {
-    const session = props.session.data.info()
-
-    if (!session) return
-
-    return server.ctx.projects.forSession(session)
-  })
-
   createEffect(() => {
     const directory = project()?.worktree
 
@@ -231,8 +223,7 @@ function MessageTimelineView(
       if (message?.type !== "assistant" || message.time.completed === undefined) return false
       const content = Timeline.resolveContent(message, row.group.ref.partID)
 
-      if (content?.type === "reasoning")
-        return !(disclosure[row.group.ref.partID] ?? props.data.reasoningMode() === "full")
+      if (content?.type === "reasoning") return disclosure[row.group.ref.partID] !== true
 
       return (
         content?.type === "text" &&
@@ -475,11 +466,6 @@ function MessageTimelineView(
             <div class="h-12 w-full flex items-center justify-between gap-2">
               <div class="flex items-center gap-1 min-w-0 flex-1">
                 <div class="flex items-center gap-0.5 min-w-0 flex-1 w-full">
-                  <SessionProjectMenu
-                    project={headerProject()}
-                    directory={sessionDirectory()}
-                    workspace={workspaceSession()}
-                  />
                   <Show when={parentID()}>
                     {(id) => (
                       <SessionAncestorTrail

@@ -15,6 +15,8 @@ export type PairingSession = { token: string }
 
 export type LocalPassword = { password: string }
 
+export type ServerPreferences = { locale?: string | undefined; updated_at?: number | undefined }
+
 export type AbsolutePath = string
 
 export type ProjectID = string
@@ -1305,7 +1307,7 @@ export type SessionMessageFilesRemoved = {
   type: "session.message.files.removed"
   durable: { aggregateID: string; seq: EventSeq; version: 1 }
   location?: LocationRef
-  data: { sessionID: SessionID; messageID: SessionMessageID; indexes: Array<number> }
+  data: { sessionID: SessionID; messageID: SessionMessageID; indexes: Array<number>; references?: Array<number> }
 }
 
 export type SessionExecutionStarted = {
@@ -3273,6 +3275,12 @@ export type ServerConnectOutput = PairingSession
 
 export type ServerPasswordOutput = LocalPassword
 
+export type ServerPreferencesOutput = ServerPreferences
+
+export type ServerSavePreferencesInput = { readonly locale?: string | undefined }
+
+export type ServerSavePreferencesOutput = ServerPreferences
+
 export type LocationGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type LocationGetOutput = LocationPublicInfo
@@ -3929,6 +3937,7 @@ export type MessageFilesRemoveInput = {
   readonly sessionID: string
   readonly messageID: string
   readonly indexes: ReadonlyArray<number>
+  readonly references?: ReadonlyArray<number> | undefined
 }
 
 export type MessageFilesRemoveOutput = void
@@ -3943,6 +3952,10 @@ export type ModelListOutput = { location: LocationPublicRef; data: Array<ModelIn
 export type ModelDefaultInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ModelDefaultOutput = { location: LocationPublicRef; data: ModelInfo | null }
+
+export type ModelRefreshInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
+
+export type ModelRefreshOutput = { location: LocationPublicRef; data: { refreshed: boolean } }
 
 export type ExperimentalGenerateTextInput = {
   readonly prompt: string
@@ -4332,6 +4345,13 @@ export type ExperimentalFileWriteInput = {
 }
 
 export type ExperimentalFileWriteOutput = { location: LocationPublicRef; data: FileSystemWrite }
+
+export type ExperimentalFileMkdirInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly path: string
+}
+
+export type ExperimentalFileMkdirOutput = { location: LocationPublicRef; data: FileSystemWrite }
 
 export type ExperimentalFileWatchInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -4943,6 +4963,13 @@ export type VcsDiffInput = {
 
 export type VcsDiffOutput = { location: LocationPublicRef; data: Array<FileDiffInfo> }
 
+export type VcsRevertInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly files?: ReadonlyArray<string> | undefined
+}
+
+export type VcsRevertOutput = void
+
 export type DebugHeapDumpInput = { readonly directory?: string | undefined }
 
 export type DebugHeapDumpOutput = {
@@ -5203,6 +5230,12 @@ export type FileWriteInput = ExperimentalFileWriteInput
 
 /** @deprecated Use `ExperimentalFileWriteOutput`. Removed in the next minor. */
 export type FileWriteOutput = ExperimentalFileWriteOutput
+
+/** @deprecated Use `ExperimentalFileMkdirInput`. Removed in the next minor. */
+export type FileMkdirInput = ExperimentalFileMkdirInput
+
+/** @deprecated Use `ExperimentalFileMkdirOutput`. Removed in the next minor. */
+export type FileMkdirOutput = ExperimentalFileMkdirOutput
 
 /** @deprecated Use `ExperimentalFileWatchInput`. Removed in the next minor. */
 export type FileWatchInput = ExperimentalFileWatchInput

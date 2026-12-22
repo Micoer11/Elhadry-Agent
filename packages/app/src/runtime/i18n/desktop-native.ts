@@ -296,7 +296,7 @@ export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.dialog.saveFile": "Save file",
   "desktop.dialog.files": "Files",
   "desktop.server.local": "Local Server",
-  "desktop.onboarding.defaultProject": "Default Project",
+  "desktop.onboarding.defaultProject": "Elhadry Project",
 
   "desktop.picker.error.notSelected": "File was not selected by the picker",
   "desktop.picker.error.sizeLimit": "Selected attachments exceed the {{limit}} MB limit",

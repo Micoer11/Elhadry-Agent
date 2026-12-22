@@ -1,7 +1,29 @@
 import { describe, expect, test } from "bun:test"
+import { Schema } from "effect"
 import type { FileNotFoundError, SessionNotFoundError } from "@elhadry/client/promise"
 import type { ConfigInvalidError, ProviderModelNotFoundError } from "./errors"
-import { formatServerError, isSessionNotFoundError, parseReadableConfigInvalidError } from "./errors"
+import {
+  formatModelLockedError,
+  formatServerError,
+  isSessionNotFoundError,
+  modelLockedReason,
+  parseReadableConfigInvalidError,
+} from "./errors"
+
+const InvalidRequest = Schema.TaggedStruct("InvalidRequestError", {
+  kind: Schema.optional(Schema.String),
+  field: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.String),
+})
+
+const SessionNotFound = Schema.TaggedStruct("SessionNotFoundError", {
+  sessionID: Schema.String,
+  message: Schema.String,
+})
+
+const ProviderNotFound = Schema.TaggedStruct("ProviderNotFoundError", { providerID: Schema.String })
+
+const FileNotFound = Schema.TaggedStruct("FileNotFoundError", { path: Schema.String, message: Schema.String })
 
 function fill(text: string, vars?: Record<string, string | number>) {
   if (!vars) return text
@@ -16,18 +38,18 @@ function fill(text: string, vars?: Record<string, string | number>) {
 }
 
 function useLanguageMock() {
-  const dict: Record<string, string> = {
-    "error.chain.unknown": "Erro desconhecido",
-    "error.chain.configInvalid": "Arquivo de config em {{path}} invalido",
-    "error.chain.configInvalidWithMessage": "Arquivo de config em {{path}} invalido: {{message}}",
-    "error.chain.modelNotFound": "Modelo nao encontrado: {{provider}}/{{model}}",
-    "error.chain.didYouMean": "Voce quis dizer: {{suggestions}}",
-    "error.chain.checkConfig": "Revise provider/model no config",
-  }
+  const dict = new Map<string, string>([
+    ["error.chain.unknown", "Erro desconhecido"],
+    ["error.chain.configInvalid", "Arquivo de config em {{path}} invalido"],
+    ["error.chain.configInvalidWithMessage", "Arquivo de config em {{path}} invalido: {{message}}"],
+    ["error.chain.modelNotFound", "Modelo nao encontrado: {{provider}}/{{model}}"],
+    ["error.chain.didYouMean", "Voce quis dizer: {{suggestions}}"],
+    ["error.chain.checkConfig", "Revise provider/model no config"],
+  ])
 
   return {
     t(key: string, vars?: Record<string, string | number>) {
-      const text = dict[key]
+      const text = dict.get(key)
 
       if (!text) return key
 
@@ -81,11 +103,7 @@ describe("formatServerError", () => {
     },
     {
       name: "typed server error message",
-      error: {
-        _tag: "FileNotFoundError",
-        path: "deleted.txt",
-        message: "File not found: deleted.txt",
-      } satisfies FileNotFoundError,
+      error: FileNotFound.make({ path: "deleted.txt", message: "File not found: deleted.txt" }) satisfies FileNotFoundError,
       expected: "File not found: deleted.txt",
     },
     { name: "string error", error: "Failed to connect to server", expected: "Failed to connect to server" },
@@ -120,17 +138,94 @@ describe("formatServerError", () => {
       }),
       expected: "Arquivo de config em config invalido: Missing host",
     },
+    {
+      name: "declared model locked error leaving DeepSeek Account",
+      error: Object.assign(
+        new Error(
+          "This DeepSeek Account conversation cannot switch to another provider. Start a new conversation to use a different model.",
+        ),
+        InvalidRequest.make({
+          kind: "model_locked",
+          field: "model",
+        }),
+      ),
+      expected:
+        "This DeepSeek Account conversation cannot switch to another provider. Start a new conversation to use a different model.",
+    },
+    {
+      name: "SDK-wrapped model locked error entering DeepSeek Account",
+      error: new Error("InvalidRequestError", {
+        cause: {
+          body: InvalidRequest.make({
+            kind: "model_locked",
+            field: "model",
+            message:
+              "DeepSeek Account models can only be used in DeepSeek Account conversations. Start a new conversation to use DeepSeek Account.",
+          }),
+          status: 400,
+        },
+      }),
+      expected:
+        "DeepSeek Account models can only be used in DeepSeek Account conversations. Start a new conversation to use DeepSeek Account.",
+    },
   ])("formats a $name", ({ error, expected }) => {
     expect(formatServerError(error, language.t)).toBe(expected)
   })
 })
 
+describe("model locked errors", () => {
+  const fromDeepSeek = InvalidRequest.make({
+    kind: "model_locked",
+    field: "model",
+    message:
+      "This DeepSeek Account conversation cannot switch to another provider. Start a new conversation to use a different model.",
+  })
+
+  const toDeepSeek = InvalidRequest.make({
+    kind: "model_locked",
+    field: "model",
+    message:
+      "DeepSeek Account models can only be used in DeepSeek Account conversations. Start a new conversation to use DeepSeek Account.",
+  })
+
+  test("detects the lock direction in direct and wrapped errors", () => {
+    expect(modelLockedReason(Object.assign(new Error(fromDeepSeek.message), fromDeepSeek))).toBe("fromDeepSeek")
+    expect(modelLockedReason(new Error("InvalidRequestError", { cause: { body: toDeepSeek, status: 400 } }))).toBe(
+      "toDeepSeek",
+    )
+    expect(modelLockedReason(new Error("InvalidRequestError", { cause: fromDeepSeek }))).toBe("fromDeepSeek")
+  })
+
+  test("ignores unrelated errors", () => {
+    expect(modelLockedReason(new Error("Request failed"))).toBeUndefined()
+    expect(
+      modelLockedReason(
+        new Error("InvalidRequestError", {
+          cause: { body: InvalidRequest.make({ kind: "other", message: fromDeepSeek.message }), status: 400 },
+        }),
+      ),
+    ).toBeUndefined()
+  })
+
+  test("uses the localized copy when the translator provides it", () => {
+    const keys: string[] = []
+
+    const translate = (key: string) => {
+      keys.push(key)
+
+      return key === "model.lock.fromDeepSeek" ? "Bloqueado" : key
+    }
+
+    expect(formatModelLockedError("fromDeepSeek", translate)).toBe("Bloqueado")
+    expect(keys).toEqual(["model.lock.fromDeepSeek"])
+  })
+})
+
 describe("isSessionNotFoundError", () => {
-  const body = {
-    _tag: "SessionNotFoundError",
+  const body = SessionNotFound.make({
     sessionID: "ses_missing",
     message: "Session not found",
-  } satisfies SessionNotFoundError
+  }) satisfies SessionNotFoundError
 
   test("matches an SDK-wrapped or direct structured error for the requested session", () => {
     expect(isSessionNotFoundError(new Error(body.message, { cause: { body, status: 404 } }), body.sessionID)).toBe(true)
@@ -142,7 +237,7 @@ describe("isSessionNotFoundError", () => {
     expect(
       isSessionNotFoundError(
         new Error("Provider not found", {
-          cause: { body: { _tag: "ProviderNotFoundError", providerID: "missing" }, status: 404 },
+          cause: { body: ProviderNotFound.make({ providerID: "missing" }), status: 404 },
         }),
         "ses_tab",
       ),

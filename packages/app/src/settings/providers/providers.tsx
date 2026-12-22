@@ -5,7 +5,6 @@ import { Icon } from "@elhadry/ui/icon"
 import { IconButton } from "@elhadry/ui/icon-button"
 import { Menu } from "@elhadry/ui/menu"
 import { Spinner } from "@elhadry/ui/spinner"
-import { OpenCodeLogo } from "@/providers/opencode-logo"
 import { showToast } from "@/shell/notifications/toast"
 import { popularProviders, useProviders } from "@/providers/catalog/providers"
 import { consoleProviderGroup } from "@/providers/catalog/console"
@@ -72,8 +71,8 @@ export const SettingsProviders: Component<{
       ...Object.fromEntries(ids.map((id) => [id, status])),
     }))
 
-  // Console-managed providers (`opencode-go`, `console-*`) connect through the `opencode`
-  // integration, so the lookup must follow `integrationID` rather than the provider id.
+  // Console-managed providers (`console-*`) connect through the `opencode` integration,
+  // so the lookup must follow `integrationID` rather than the provider id.
   const integration = (item: ProviderItem) => {
     const id = item.integrationID ?? item.id
 
@@ -480,7 +479,7 @@ export const SettingsProviders: Component<{
               </Menu.Group>
               <Menu.Separator />
               <Menu.Item disabled={state.credentialID !== undefined} onSelect={() => connect(menuProps.provider.id)}>
-                <Icon name="plus" size="small" class="shrink-0" />
+                <Icon name="plus" size="small" class="shrink-0 text-v2-icon-icon-muted" />
                 {language.t("settings.providers.account.add")}
               </Menu.Item>
             </Menu.Content>
@@ -496,17 +495,24 @@ export const SettingsProviders: Component<{
             aria-label={language.t("dialog.provider.accounts.options", { account: active()?.label ?? "" })}
           />
           <Menu.Portal>
-            <Menu.Content onCloseAutoFocus={(event) => state.renaming && event.preventDefault()}>
+            <Menu.Content
+              class="settings-provider-account-menu settings-provider-account-action-menu"
+              onCloseAutoFocus={(event) => state.renaming && event.preventDefault()}
+            >
               <Menu.Item onSelect={() => setState("renaming", active()?.id)}>
+                <Icon name="edit" size="small" class="shrink-0 text-v2-icon-icon-muted" />
                 {language.t("common.rename")}
               </Menu.Item>
+              <Menu.Separator />
               <Menu.Item
+                class="settings-provider-account-remove"
                 onSelect={() => {
                   const account = active()
 
                   if (account) void remove(menuProps.provider, name(), account)
                 }}
               >
+                <Icon name="trash" size="small" class="shrink-0" />
                 {language.t("dialog.provider.accounts.remove")}
               </Menu.Item>
             </Menu.Content>
@@ -545,13 +551,17 @@ export const SettingsProviders: Component<{
                       fallback={
                         <div class="settings-provider-row group">
                           <div class="settings-provider-lead">
-                            <ProviderModelIcon provider={item} class="settings-provider-icon shrink-0" />
+                            <ProviderModelIcon
+                              provider={item}
+                              class="settings-provider-icon shrink-0"
+                              hideFallback
+                            />
 
                             <div class="settings-provider-main">
                               <span class="settings-provider-name truncate">
                                 {item.name}
                               </span>
-                              <Badge>{type(item)}</Badge>
+                              <Badge class="settings-provider-badge">{type(item)}</Badge>
                             </div>
                           </div>
                           <Show
@@ -613,13 +623,17 @@ export const SettingsProviders: Component<{
                         <div class="settings-provider-console group">
                           <div class="settings-provider-console-header">
                             <div class="settings-provider-lead">
-                              <OpenCodeLogo class="settings-provider-icon size-4 shrink-0" />
+                              <ProviderModelIcon
+                                provider={item}
+                                class="settings-provider-icon shrink-0"
+                                hideFallback
+                              />
                               <div class="settings-provider-console-summary">
                                 <div class="settings-provider-main">
                                   <span class="settings-provider-name truncate">
                                     {language.t("provider.connect.opencode.name")}
                                   </span>
-                                  <Badge>{group().workspace}</Badge>
+                                  <Badge class="settings-provider-badge">{group().workspace}</Badge>
                                 </div>
                                 <Show when={group().providers.length > 1}>
                                   <button
@@ -700,7 +714,11 @@ export const SettingsProviders: Component<{
               {(item) => (
                 <div class="settings-provider-row">
                   <div class="settings-provider-lead">
-                    <ProviderModelIcon provider={item} class="settings-provider-icon shrink-0" />
+                    <ProviderModelIcon
+                      provider={item}
+                      class="settings-provider-icon shrink-0"
+                      hideFallback
+                    />
 
                     <div class="settings-provider-copy">
                       <div class="settings-provider-main">

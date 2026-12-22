@@ -3,6 +3,7 @@ import { createStore } from "solid-js/store"
 import { Icon } from "@elhadry/ui/icon"
 import { Toast, toaster } from "@elhadry/ui/toast"
 import { useLanguage } from "@/runtime/i18n/language"
+import type { ComposerMediaKind } from "./media-kind"
 
 export type Upload = {
   id: string
@@ -11,6 +12,9 @@ export type Upload = {
   size: number
   loaded: number
   cancel: () => void
+  /** Object URL of the local image or video while its bytes travel to the server. */
+  previewUrl?: string
+  previewKind?: ComposerMediaKind
 }
 
 // Uploads outlive the composer that started them, so one process-wide list feeds every chip
@@ -21,10 +25,11 @@ export const uploads = {
   items: () => state.items,
   /** Runs `work` while the upload is listed. Resolves to undefined when the user cancels it. */
   async track<T>(
-    input: Pick<Upload, "id" | "filename" | "mime" | "size">,
+    input: Pick<Upload, "id" | "filename" | "mime" | "size" | "previewUrl" | "previewKind">,
     work: (report: (loaded: number) => void, signal: AbortSignal) => Promise<T>,
   ): Promise<T | undefined> {
     const controller = new AbortController()
+    const previewUrl = input.previewUrl
     setState("items", (items) => [...items, { ...input, loaded: 0, cancel: () => controller.abort() }])
 
     try {
@@ -37,6 +42,8 @@ export const uploads = {
       throw error
     } finally {
       setState("items", (items) => items.filter((item) => item.id !== input.id))
+
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
     }
   },
 }
@@ -47,12 +54,24 @@ export const uploads = {
 export function UploadToastHost() {
   const language = useLanguage()
   let active: { id: number; dispose: () => void } | undefined
+  const exiting = new Set<() => void>()
+
+  // Keep the toast content alive until sonner finishes its exit, so the rows clear reactively
+  // instead of freezing the last percentage in place while the toast fades out.
+  const disposeAfterExit = (dispose: () => void) => {
+    exiting.add(dispose)
+    setTimeout(() => {
+      if (!exiting.delete(dispose)) return
+      dispose()
+    }, 600)
+  }
 
   const dismiss = () => {
     if (!active) return
-    toaster.dismiss(active.id)
-    active.dispose()
+    const current = active
     active = undefined
+    toaster.dismiss(current.id)
+    disposeAfterExit(current.dispose)
   }
 
   createEffect(
@@ -77,7 +96,17 @@ export function UploadToastHost() {
       },
     ),
   )
-  onCleanup(dismiss)
+  onCleanup(() => {
+    if (active) {
+      toaster.dismiss(active.id)
+      active.dispose()
+      active = undefined
+    }
+
+    for (const dispose of exiting) dispose()
+
+    exiting.clear()
+  })
 
   return null
 }

@@ -1412,17 +1412,24 @@ test.describe("compaction", () => {
 
     await timeline.send(compactionStarted({ sessionID, reason: "manual", recent: "" }))
     const compaction = page.locator('[data-component="session-compaction-message"]')
-    await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
+    await expect(compaction.locator('[data-slot="compaction-line"]')).toHaveCount(2)
     await expect(compaction.getByRole("status").getByLabel("Compacting", { exact: true })).toBeVisible()
     await expect(compaction.locator('[data-component="text-shimmer"]')).toHaveAttribute("data-active", "true")
-    await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
+    await expect(compaction.getByText("Session compaction started", { exact: true })).toHaveCount(0)
+    await expect(compaction.getByText("Compacted", { exact: true })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
     await expect(page.locator('[data-component="session-working"]')).toHaveCount(0)
 
     await page.setViewportSize({ width: 480, height: 900 })
-    await expect(compaction.getByText("Session compaction started", { exact: true })).toBeInViewport()
+    await expect(compaction.getByRole("status").getByLabel("Compacting", { exact: true })).toBeInViewport()
 
     await timeline.send(compactionDelta({ sessionID, text: "## Checkpoint\n\nStreamed implementation details." }))
+    // The summary stays collapsed until its label is clicked.
+    await expect(compaction.getByRole("heading", { name: "Checkpoint" })).toHaveCount(0)
+    const runningToggle = compaction.getByRole("button", { name: "Compacting", exact: true })
+    await expect(runningToggle).toHaveAttribute("aria-expanded", "false")
+    await runningToggle.click()
+    await expect(runningToggle).toHaveAttribute("aria-expanded", "true")
     await expect(compaction.getByRole("heading", { name: "Checkpoint" })).toBeVisible()
     await expect(compaction).toContainText("Streamed implementation details.")
     const running = compaction.getByRole("status").getByLabel("Compacting", { exact: true })
@@ -1435,7 +1442,7 @@ test.describe("compaction", () => {
         return !!summary && !!status && status.y >= summary.y + summary.height
       })
       .toBe(true)
-    await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
+    await expect(compaction.getByText("Compacted", { exact: true })).toHaveCount(0)
 
     await timeline.send(
       compactionEnded({
@@ -1447,17 +1454,17 @@ test.describe("compaction", () => {
     )
     await expect(compaction).toContainText("Final implementation details.")
     await expect(compaction).not.toContainText("Streamed implementation details.")
-    await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
-    await expect(compaction.getByText("Session compacted", { exact: true })).toBeVisible()
-    await expect
-      .poll(async () => {
-        const summary = await compaction.locator('[data-component="text-part"]').boundingBox()
-        const done = await compaction.getByText("Session compacted", { exact: true }).boundingBox()
-
-        return !!summary && !!done && done.y >= summary.y + summary.height
-      })
-      .toBe(true)
+    // The finished label replaces the progress label and toggles the summary both ways.
+    const completedToggle = compaction.getByRole("button", { name: "Compacted", exact: true })
+    await expect(completedToggle).toHaveAttribute("aria-expanded", "true")
+    await completedToggle.click()
+    await expect(completedToggle).toHaveAttribute("aria-expanded", "false")
+    await expect(compaction.locator('[data-component="text-part"]')).toHaveCount(0)
+    await completedToggle.click()
+    await expect(completedToggle).toHaveAttribute("aria-expanded", "true")
+    await expect(compaction.locator('[data-component="text-part"]')).toContainText("Final implementation details.")
     await expect(compaction.getByRole("status")).toHaveCount(0)
+    await expect(compaction.locator('[data-component="text-shimmer"]')).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
     await expect(page.locator('[data-component="session-working"]')).toBeVisible()
   })
@@ -1509,7 +1516,7 @@ test.describe("compaction", () => {
         await timeline.send(compactionDelta({ sessionID, text: outcome.partial }))
         await expect(compactions).toHaveCount(index + 1)
         const compaction = compactions.nth(index)
-        await expect(compaction).toContainText(outcome.partial)
+        await expect(compaction).not.toContainText(outcome.partial)
 
         if (name === "interrupted") {
           await expect(compaction.getByRole("status").getByLabel("Compacting", { exact: true })).toBeVisible()
@@ -1532,12 +1539,13 @@ test.describe("compaction", () => {
       for (const [index, name] of names.entries()) {
         const outcome = outcomes[name]
         const compaction = compactions.nth(index)
-        await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
         await expect(compaction.getByText(outcome.label, { exact: true })).toBeVisible()
 
         for (const other of labels.filter((label) => label !== outcome.label))
           await expect(compaction.getByText(other, { exact: true })).toHaveCount(0)
-        await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
+        await expect(compaction.getByText("Session compaction started", { exact: true })).toHaveCount(0)
+        await expect(compaction.getByText("Compacted", { exact: true })).toHaveCount(0)
+        await expect(compaction.locator('[data-slot="session-compaction-toggle"]')).toHaveCount(0)
         await expect(compaction.getByRole("status")).toHaveCount(0)
         await expect(compaction).not.toContainText(outcome.partial)
 

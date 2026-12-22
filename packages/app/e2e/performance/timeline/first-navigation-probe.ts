@@ -6,6 +6,12 @@ type FirstNavigationProbe = {
   stop: () => void
 }
 
+declare global {
+  interface Window {
+    __firstNavigationProbe?: FirstNavigationProbe
+  }
+}
+
 export async function measureFirstNavigation(
   page: Page,
   input: {
@@ -14,14 +20,18 @@ export async function measureFirstNavigation(
     sourceSelector: string
     destinationSelector: string
     contentSelector: string
+    trigger?: string
     navigate: () => Promise<void>
   },
 ) {
   await page.evaluate(
-    ({ href, destinationPath, sourceSelector, destinationSelector, contentSelector }) => {
+    ({ href, destinationPath, sourceSelector, destinationSelector, contentSelector, trigger }) => {
       const samples: FirstNavigationSample[] = []
       let started: number | undefined
       let running = true
+
+      const destinationMatches = (value: string) =>
+        destinationPath.endsWith("*") ? value.startsWith(destinationPath.slice(0, -1)) : value === destinationPath
 
       const visible = (selector: string) =>
         [...document.querySelectorAll<HTMLElement>(selector)].some((element) => {
@@ -39,7 +49,8 @@ export async function measureFirstNavigation(
             samples.push({
               observedAtMs: performance.now() - started,
               source: visible(sourceSelector),
-              destination: `${location.pathname}${location.search}` === destinationPath && visible(destinationSelector),
+              destination:
+                destinationMatches(`${location.pathname}${location.search}`) && visible(destinationSelector),
               content: visible(contentSelector),
               pathname: `${location.pathname}${location.search}`,
               center: document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.textContent?.slice(0, 80),
@@ -52,15 +63,15 @@ export async function measureFirstNavigation(
       document.addEventListener(
         "click",
         (event) => {
-          const link = event.target instanceof Element ? event.target.closest("a") : undefined
+          const target = event.target instanceof Element ? event.target : undefined
 
-          if (link?.getAttribute("href") !== href) return
+          if (trigger ? !target?.closest(trigger) : target?.closest("a")?.getAttribute("href") !== href) return
           started = performance.now()
           sample()
         },
         { capture: true, once: true },
       )
-      ;(window as Window & { __firstNavigationProbe?: FirstNavigationProbe }).__firstNavigationProbe = {
+      window.__firstNavigationProbe = {
         samples,
         stop: () => {
           running = false
@@ -73,12 +84,12 @@ export async function measureFirstNavigation(
       sourceSelector: input.sourceSelector,
       destinationSelector: input.destinationSelector,
       contentSelector: input.contentSelector,
+      trigger: input.trigger,
     },
   )
   await input.navigate()
   await page.waitForFunction(() => {
-    const samples = (window as Window & { __firstNavigationProbe?: FirstNavigationProbe }).__firstNavigationProbe
-      ?.samples
+    const samples = window.__firstNavigationProbe?.samples
 
     if (!samples) return false
 
@@ -86,7 +97,7 @@ export async function measureFirstNavigation(
   })
 
   const samples = await page.evaluate(() => {
-    const probe = (window as Window & { __firstNavigationProbe?: FirstNavigationProbe }).__firstNavigationProbe!
+    const probe = window.__firstNavigationProbe!
     probe.stop()
 
     return probe.samples

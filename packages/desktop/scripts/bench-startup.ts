@@ -35,6 +35,46 @@ import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { Match, Option, Predicate, Schema } from "effect"
+
+const ProbeSchema = Schema.Struct({
+  origin: Schema.Number,
+  firstPaint: Schema.optional(Schema.Number),
+  domInteractive: Schema.optional(Schema.Number),
+  prepaint: Schema.Boolean,
+  visible: Schema.Boolean,
+  shell: Schema.Boolean,
+  editor: Schema.Boolean,
+  rows: Schema.Number,
+  sidebar: Schema.Boolean,
+  url: Schema.String,
+})
+
+const MetricsSchema = Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.Number }))
+
+const BootTimingSchema = Schema.Struct({
+  created: Schema.Number,
+  origin: Schema.Number,
+  nodeStart: Schema.Number,
+  bootstrapComplete: Schema.Number,
+  cpu: Schema.Struct({ user: Schema.Number, system: Schema.Number }),
+  rss: Schema.Number,
+})
+
+const DebugTargetSchema = Schema.Struct({
+  type: Schema.String,
+  url: Schema.String,
+  webSocketDebuggerUrl: Schema.String,
+})
+
+const DebugTargetsSchema = Schema.Array(DebugTargetSchema)
+
+type DebugTarget = Schema.Schema.Type<typeof DebugTargetSchema>
+
+const RegistrationSchema = Schema.Struct({
+  url: Schema.optional(Schema.String),
+  pid: Schema.optional(Schema.Number),
+})
 
 const args = parseArgs({
   args: process.argv.slice(2),
@@ -127,9 +167,10 @@ const env = {
   XDG_CACHE_HOME: join(home, ".cache"),
   OPENCODE_DB: paths.db,
   OPENCODE_CONFIG_DIR: paths.config,
-  // Beta and prod builds check for updates on start; a closed proxy port fails that fast and offline.
-  ...(args.values.offline || appId !== "ai.elhadry.desktop.dev" ? { HTTPS_PROXY: "http://127.0.0.1:9" } : {}),
 }
+
+// Beta and prod builds check for updates on start; a closed proxy port fails that fast and offline.
+if (args.values.offline || appId !== "ai.elhadry.desktop.dev") env.HTTPS_PROXY = "http://127.0.0.1:9"
 
 const cdpPort = await freePort()
 
@@ -151,10 +192,10 @@ const probe = `(() => ({
   domInteractive: performance.getEntriesByType('navigation')[0]?.domInteractive,
   prepaint: !!document.getElementById('oc-prepaint'),
   visible: document.visibilityState === 'visible',
-  shell: !!document.querySelector('#root [data-titlebar-tab-link], #root [data-action="vertical-tabs-home"]'),
+  shell: !!document.querySelector('#root [data-titlebar-tab-link], #root [data-component="shell-sidebar"]'),
   editor: !!document.querySelector('#root [data-component="composer-editor"][contenteditable="true"]'),
   rows: document.querySelectorAll('#root [data-timeline-row]').length,
-  home: !!document.querySelector('#root [data-action="home-new-session"], #root [data-action="home-add-project-row"]'),
+  sidebar: !!document.querySelector('#root [data-action="sidebar-new-session"]'),
   url: location.pathname + location.search,
 }))()`
 
@@ -252,8 +293,11 @@ const phases = Object.fromEntries(
 
     for (const [name, from, to] of phaseOrder) {
       const deltas = own
-        .map((s) => (s.msSinceSpawn[to] ?? NaN) - (s.msSinceSpawn[from] ?? NaN))
-        .filter(Number.isFinite)
+        .flatMap((s) => {
+          const delta = (s.msSinceSpawn[to] ?? NaN) - (s.msSinceSpawn[from] ?? NaN)
+
+          return Number.isFinite(delta) ? [delta] : []
+        })
         .sort((a, b) => a - b)
 
       if (deltas.length) out[name] = deltas[Math.floor(deltas.length / 2)]
@@ -299,6 +343,7 @@ for (const [name] of phaseOrder) {
       .padStart(6)
       .padEnd(22),
   )
+
   console.log(`${name.padEnd(32)}${cells.join("")}`)
 }
 
@@ -323,18 +368,7 @@ process.exit(0)
 
 // ---------------------------------------------------------------------------------------------
 
-type Probe = {
-  origin: number
-  firstPaint?: number
-  domInteractive?: number
-  prepaint: boolean
-  visible: boolean
-  shell: boolean
-  editor: boolean
-  rows: number
-  home: boolean
-  url: string
-}
+type Probe = Schema.Schema.Type<typeof ProbeSchema>
 
 type Sample = {
   build: string
@@ -422,7 +456,7 @@ async function launch(build: { label: string; exe: string }, run: number): Promi
 
   while (Date.now() < deadline) {
     const result = await cdp.send("Runtime.evaluate", { expression: probe, returnByValue: true })
-    last = result.result?.result?.value as Probe | undefined
+    last = Option.getOrUndefined(Schema.decodeUnknownOption(ProbeSchema)(result.result?.result?.value))
     const t = Date.now() - spawnAt
 
     if (last?.prepaint) prepaintSeen = true
@@ -436,8 +470,12 @@ async function launch(build: { label: string; exe: string }, run: number): Promi
 
     if (last?.rows && !seen.timelineRows) seen.timelineRows = t
 
-    if (last?.home && !seen.homeReady) seen.homeReady = t
-    const metrics = (await cdp.send("Performance.getMetrics")).result?.metrics as { name: string; value: number }[]
+    if (last?.sidebar && !seen.appReady) seen.appReady = t
+
+    const metrics = Schema.decodeUnknownSync(MetricsSchema)(
+      (await cdp.send("Performance.getMetrics")).result?.metrics,
+    )
+
     const task = (metrics.find((m) => m.name === "TaskDuration")?.value ?? 0) * 1000
     scriptMs = (metrics.find((m) => m.name === "ScriptDuration")?.value ?? 0) * 1000
 
@@ -464,7 +502,10 @@ async function launch(build: { label: string; exe: string }, run: number): Promi
     console.log("renderer profile:", rendererProfilePath)
   }
 
-  const finalMetrics = (await cdp.send("Performance.getMetrics")).result?.metrics as { name: string; value: number }[]
+  const finalMetrics = Schema.decodeUnknownSync(MetricsSchema)(
+    (await cdp.send("Performance.getMetrics")).result?.metrics,
+  )
+
   const metric = (name: string) => finalMetrics.find((m) => m.name === name)?.value ?? 0
 
   const renderer = {
@@ -565,26 +606,24 @@ async function mainBootTiming() {
   cdp.close()
   const value = result.result?.result?.value
 
-  if (typeof value !== "string") return undefined
+  if (!Predicate.isString(value)) return undefined
 
-  return JSON.parse(value) as {
-    created: number
-    origin: number
-    nodeStart: number
-    bootstrapComplete: number
-    cpu: { user: number; system: number }
-    rss: number
-  }
+  return Schema.decodeUnknownSync(BootTimingSchema)(JSON.parse(value))
 }
 
 function defaultExe() {
   const unpacked = join(
     packageDir,
     "dist",
-    process.platform === "win32" ? "win-unpacked" : process.platform === "darwin" ? "mac" : "linux-unpacked",
+    Match.value(process.platform).pipe(
+      Match.when("win32", () => "win-unpacked"),
+      Match.when("darwin", () => "mac"),
+      Match.orElse(() => "linux-unpacked"),
+    ),
   )
 
   if (!existsSync(unpacked)) return join(unpacked, "Elhadry Agent Dev.exe")
+
   const candidate = readdirSync(unpacked).find((f) =>
     process.platform === "win32" ? f.endsWith(".exe") : f.endsWith(".app") || !f.includes("."),
   )
@@ -648,6 +687,7 @@ function prepareHome() {
 
 function displayAt(x: number, y: number) {
   if (process.platform !== "win32") return undefined
+
   const out = execFileSync(
     "pwsh",
     [
@@ -658,10 +698,12 @@ function displayAt(x: number, y: number) {
     ],
     { encoding: "utf8" },
   )
+
   const displays = out
     .trim()
     .split(/\r?\n/)
     .map((line) => line.split(",").map(Number))
+
   const hit = displays.find(([dx, dy, dw, dh]) => x >= dx && y >= dy && x < dx + dw && y < dy + dh)
 
   return hit ? { x: hit[0], y: hit[1], width: hit[2], height: hit[3] } : undefined
@@ -673,16 +715,20 @@ async function freePort() {
     server.listen(0, "127.0.0.1", () => {
       const address = server.address()
       server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("no port")),
+        address && !Predicate.isString(address) ? resolvePort(address.port) : reject(new Error("no port")),
       )
     })
   })
 }
 
-async function targets(port: number) {
-  return fetch(`http://127.0.0.1:${port}/json`)
-    .then((r) => r.json() as Promise<{ type: string; url: string; webSocketDebuggerUrl: string }[]>)
-    .catch(() => [] as { type: string; url: string; webSocketDebuggerUrl: string }[])
+async function targets(port: number): Promise<readonly DebugTarget[]> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/json`)
+
+    return Schema.decodeUnknownSync(DebugTargetsSchema)(await response.json())
+  } catch {
+    return []
+  }
 }
 
 async function waitFor<T>(fn: () => Promise<T | undefined>, timeout: number) {
@@ -717,7 +763,7 @@ async function connect(url: string) {
 
   return {
     events,
-    send: (method: string, params: Record<string, unknown> = {}) =>
+    send: (method: string, params: Schema.JsonObject = {}) =>
       new Promise<any>((resolvePromise) => {
         const n = ++id
         pending.set(n, resolvePromise)
@@ -865,16 +911,21 @@ async function windowRaiser(): Promise<{ raise: (pid: number) => void; screen: (
     screen: async () => {
       await exited
 
-      const samples = lines
-        .filter((line) => line.startsWith("screen "))
-        .map((line) => line.split(" ").slice(1).map(Number) as [number, number])
+      const samples: [number, number][] = []
+
+      for (const line of lines) {
+        if (!line.startsWith("screen ")) continue
+        const [, timestamp, sum] = line.split(" ").map(Number)
+
+        samples.push([timestamp, sum])
+      }
 
       if (process.env.BENCH_DEBUG)
         console.log(lines.filter((line) => line.startsWith("raised")).join(" "), `${samples.length} screen samples`)
       const first = samples[0]?.[1]
       const last = samples.at(-1)?.[1]
       const differs = (a: number, b: number) => Math.abs(a - b) > 16 * 16 * 12
-      const changed = samples.filter(([, sum]) => differs(sum, first)).map(([t]) => t)
+      const changed = samples.flatMap(([t, sum]) => (first !== undefined && differs(sum, first) ? [t] : []))
       // The last sample that still differed from the final content, i.e. when the window stopped changing.
       const settledIndex = samples.findLastIndex(([, sum]) => last !== undefined && differs(sum, last))
 
@@ -884,7 +935,7 @@ async function windowRaiser(): Promise<{ raise: (pid: number) => void; screen: (
 }
 
 async function processTree(root: number) {
-  const script =
+  const script: [string, string[]] =
     process.platform === "win32"
       ? [
           "powershell",
@@ -903,7 +954,7 @@ async function processTree(root: number) {
         ]
 
   const out = await new Promise<string>((done) => {
-    const child = spawn(script[0] as string, script[1] as string[], { stdio: ["ignore", "pipe", "ignore"] })
+    const child = spawn(script[0], script[1], { stdio: ["ignore", "pipe", "ignore"] })
     let text = ""
     child.stdout?.on("data", (chunk) => (text += chunk))
     child.on("close", () => done(text))
@@ -925,7 +976,7 @@ async function processTree(root: number) {
 }
 
 function summarize(list: Sample[]) {
-  const values = (s: Sample): Record<string, number | undefined> => ({
+  const values = (s: Sample) => ({
     ...s.msSinceSpawn,
     rendererTaskMs: s.rendererCpu.taskMs,
     rendererScriptMs: s.rendererCpu.scriptMs,
@@ -936,8 +987,11 @@ function summarize(list: Sample[]) {
 
   for (const key of keys) {
     const sorted = list
-      .map((s) => values(s)[key])
-      .filter((v): v is number => Number.isFinite(v))
+      .flatMap((s) => {
+        const value = values(s)[key]
+
+        return value !== undefined && Number.isFinite(value) ? [value] : []
+      })
       .sort((a, b) => a - b)
 
     if (!sorted.length) continue
@@ -974,7 +1028,9 @@ async function warmService() {
 
   while (Date.now() < deadline) {
     if (existsSync(paths.registration)) {
-      const registration = JSON.parse(readFileSync(paths.registration, "utf8")) as { url?: string }
+      const registration = Schema.decodeUnknownSync(RegistrationSchema)(
+        JSON.parse(readFileSync(paths.registration, "utf8")),
+      )
 
       if (
         registration.url &&
@@ -996,7 +1052,9 @@ async function warmService() {
 
 async function stopService() {
   if (existsSync(paths.registration)) {
-    const registration = JSON.parse(readFileSync(paths.registration, "utf8")) as { pid?: number }
+    const registration = Schema.decodeUnknownSync(RegistrationSchema)(
+      JSON.parse(readFileSync(paths.registration, "utf8")),
+    )
 
     if (registration.pid) {
       try {

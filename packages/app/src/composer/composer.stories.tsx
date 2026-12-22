@@ -82,6 +82,7 @@ function ComposerStory(props: {
     current: () => modelOption(),
     recent: () => [modelOption()],
     list: () => [modelOption()],
+    refreshCatalog: async () => true,
     cycle() {},
     set() {},
     visible: () => true,

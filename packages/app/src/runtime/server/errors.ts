@@ -1,3 +1,5 @@
+import { Option, Predicate, Schema } from "effect"
+
 export type ConfigInvalidError = {
   name: "ConfigInvalidError"
   data: {
@@ -16,6 +18,47 @@ export type ProviderModelNotFoundError = {
   }
 }
 
+const ConfigInvalidErrorSchema = Schema.Struct({
+  name: Schema.Literal("ConfigInvalidError"),
+  data: Schema.Struct({
+    path: Schema.optional(Schema.String),
+    message: Schema.optional(Schema.String),
+    issues: Schema.optional(Schema.Array(Schema.Struct({ message: Schema.String, path: Schema.Array(Schema.String) }))),
+  }),
+})
+
+const ProviderModelNotFoundErrorSchema = Schema.Struct({
+  name: Schema.Literal("ProviderModelNotFoundError"),
+  data: Schema.Struct({
+    providerID: Schema.String,
+    modelID: Schema.String,
+    suggestions: Schema.optional(Schema.Array(Schema.String)),
+  }),
+})
+
+const ModelLockedErrorSchema = Schema.Struct({
+  _tag: Schema.Literal("InvalidRequestError"),
+  kind: Schema.Literal("model_locked"),
+  message: Schema.optional(Schema.String),
+})
+
+const SessionNotFoundErrorSchema = Schema.Struct({
+  _tag: Schema.Literal("SessionNotFoundError"),
+  sessionID: Schema.String,
+})
+
+const MessageErrorSchema = Schema.Struct({ message: Schema.String })
+
+const decodeConfigInvalidError = Schema.decodeUnknownOption(ConfigInvalidErrorSchema)
+
+const decodeProviderModelNotFoundError = Schema.decodeUnknownOption(ProviderModelNotFoundErrorSchema)
+
+const decodeModelLockedError = Schema.decodeUnknownOption(ModelLockedErrorSchema)
+
+const decodeSessionNotFoundError = Schema.decodeUnknownOption(SessionNotFoundErrorSchema)
+
+const decodeMessageError = Schema.decodeUnknownOption(MessageErrorSchema)
+
 type Translator = (key: string, vars?: Record<string, string | number>) => string
 
 function tr(translator: Translator | undefined, key: string, text: string, vars?: Record<string, string | number>) {
@@ -27,35 +70,74 @@ function tr(translator: Translator | undefined, key: string, text: string, vars?
   return out
 }
 
-export function formatServerError(error: unknown, translate?: Translator, fallback?: string) {
+export type ModelLockedReason = "fromDeepSeek" | "toDeepSeek"
+
+const MODEL_LOCK_KEYS = {
+  fromDeepSeek: "model.lock.fromDeepSeek",
+  toDeepSeek: "model.lock.toDeepSeek",
+} as const satisfies Record<ModelLockedReason, string>
+
+const MODEL_LOCK_MESSAGES = {
+  fromDeepSeek:
+    "This DeepSeek Account conversation cannot switch to another provider. Start a new conversation to use a different model.",
+  toDeepSeek:
+    "DeepSeek Account models can only be used in DeepSeek Account conversations. Start a new conversation to use DeepSeek Account.",
+} as const satisfies Record<ModelLockedReason, string>
+
+function parseModelLockedError<Input>(error: Input): { reason: ModelLockedReason; message?: string } | undefined {
+  for (const candidate of [error, unwrapNamedError(error)]) {
+    const decoded = decodeModelLockedError(candidate)
+
+    if (Option.isNone(decoded)) continue
+
+    const { message } = decoded.value
+
+    const reason: ModelLockedReason | undefined = message?.includes("cannot switch to another provider")
+      ? "fromDeepSeek"
+      : message?.includes("can only be used in DeepSeek Account")
+        ? "toDeepSeek"
+        : undefined
+
+    if (reason) return { reason, message }
+  }
+}
+
+export function modelLockedReason<Input>(error: Input) {
+  return parseModelLockedError(error)?.reason
+}
+
+export function formatModelLockedError(reason: ModelLockedReason, translate?: Translator, fallback?: string) {
+  return tr(translate, MODEL_LOCK_KEYS[reason], fallback || MODEL_LOCK_MESSAGES[reason])
+}
+
+export function formatServerError<Input>(error: Input, translate?: Translator, fallback?: string) {
+  const locked = parseModelLockedError(error)
+
+  if (locked) return formatModelLockedError(locked.reason, translate, locked.message)
+
   const unwrapped = unwrapNamedError(error)
 
   if (isConfigInvalidErrorLike(unwrapped)) return parseReadableConfigInvalidError(unwrapped, translate)
 
   if (isProviderModelNotFoundErrorLike(unwrapped)) return parseReadableProviderModelNotFoundError(unwrapped, translate)
 
-  if (
-    typeof unwrapped === "object" &&
-    unwrapped !== null &&
-    "message" in unwrapped &&
-    typeof unwrapped.message === "string" &&
-    unwrapped.message
-  )
-    return unwrapped.message
+  const message = decodeMessageError(unwrapped)
+
+  if (Option.isSome(message) && message.value.message) return message.value.message
 
   if (error instanceof Error && error.message) return error.message
 
-  if (typeof error === "string" && error) return error
+  if (Predicate.isString(error) && error) return error
 
   if (fallback) return fallback
 
   return tr(translate, "error.chain.unknown", "Unknown error")
 }
 
-function unwrapNamedError(error: unknown): unknown {
-  if (!(error instanceof Error) || !error.cause || typeof error.cause !== "object") return error
+function unwrapNamedError<Input>(error: Input) {
+  if (!(error instanceof Error) || !error.cause || !Predicate.isObjectKeyword(error.cause)) return error
 
-  if ("body" in error.cause) return (error.cause as Record<string, unknown>).body
+  if (Predicate.hasProperty(error.cause, "body")) return error.cause.body
 
   return error.cause
 }
@@ -69,31 +151,22 @@ export function sessionNotFoundError(sessionID: string) {
   return new Error(sessionNotFoundMessage(sessionID))
 }
 
-export function isLocalSessionNotFoundError(error: unknown, sessionID: string) {
+export function isLocalSessionNotFoundError<Input>(error: Input, sessionID: string) {
   return error instanceof Error && error.message === sessionNotFoundMessage(sessionID)
 }
 
-export function isSessionNotFoundError(error: unknown, sessionID: string) {
-  const unwrapped = unwrapNamedError(error)
+export function isSessionNotFoundError<Input>(error: Input, sessionID: string) {
+  const decoded = decodeSessionNotFoundError(unwrapNamedError(error))
 
-  if (typeof unwrapped !== "object" || unwrapped === null) return false
-  const value = unwrapped as Record<string, unknown>
-
-  return value._tag === "SessionNotFoundError" && value.sessionID === sessionID
+  return Option.isSome(decoded) && decoded.value.sessionID === sessionID
 }
 
 function isConfigInvalidErrorLike(error: unknown): error is ConfigInvalidError {
-  if (typeof error !== "object" || error === null) return false
-  const o = error as Record<string, unknown>
-
-  return o.name === "ConfigInvalidError" && typeof o.data === "object" && o.data !== null
+  return Option.isSome(decodeConfigInvalidError(error))
 }
 
 function isProviderModelNotFoundErrorLike(error: unknown): error is ProviderModelNotFoundError {
-  if (typeof error !== "object" || error === null) return false
-  const o = error as Record<string, unknown>
-
-  return o.name === "ProviderModelNotFoundError" && typeof o.data === "object" && o.data !== null
+  return Option.isSome(decodeProviderModelNotFoundError(error))
 }
 
 export function parseReadableConfigInvalidError(errorInput: ConfigInvalidError, translator?: Translator) {

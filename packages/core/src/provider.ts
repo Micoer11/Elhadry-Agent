@@ -93,6 +93,7 @@ const builtins = new Map<string, () => Promise<unknown>>([
   ["@elhadry/ai/providers/cohere/chat", () => import("@elhadry/ai/providers/cohere/chat")],
   ["@elhadry/ai/providers/deepinfra", () => import("@elhadry/ai/providers/deepinfra")],
   ["@elhadry/ai/providers/deepseek", () => import("@elhadry/ai/providers/deepseek")],
+  ["@elhadry/ai/providers/deepseek-account", () => import("@elhadry/ai/providers/deepseek-account")],
   ["@elhadry/ai/providers/digitalocean", () => import("@elhadry/ai/providers/digitalocean")],
   ["@elhadry/ai/providers/digitalocean/decisions", () => import("@elhadry/ai/providers/digitalocean/decisions")],
   ["@elhadry/ai/providers/digitalocean/images", () => import("@elhadry/ai/providers/digitalocean/images")],

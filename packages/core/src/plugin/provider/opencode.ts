@@ -43,9 +43,9 @@ const SsoRequired = Schema.Struct({
 const InvalidGrant = Schema.Struct({ error: Schema.Literal("invalid_grant") })
 // Console's 401 when the session behind the access token was revoked or expired.
 const Unauthorized = Schema.Struct({ _tag: Schema.Literal("Unauthorized") })
-const signedOutMessage = "Reconnect Elhadry Console to continue"
+const signedOutMessage = "Reconnect OpenCode Console to continue"
 const ssoMessage = (organization: string | undefined) =>
-  `Sign in with SSO again to use ${organization ?? "your Elhadry Console organization"}`
+  `Sign in with SSO again to use ${organization ?? "your OpenCode Console organization"}`
 
 class SsoRequiredError extends Schema.TaggedError<SsoRequiredError>()("OpencodeConsole.SsoRequired", {
   organization: Schema.optional(Schema.String),
@@ -69,7 +69,7 @@ function oauth(http: HttpClient.HttpClient) {
     method: {
       id: methodID,
       type: "oauth",
-      label: "Elhadry Console account",
+      label: "OpenCode Console account",
       form: [
         {
           key: "server",
@@ -244,11 +244,11 @@ export const OpencodePlugin = define<HttpClient.HttpClient | Bus.Service | Confi
               ? active.type !== "credential" || active.id !== connection.id
               : active.type !== "env" || active.name !== connection.name)
           ) {
-            return yield* Effect.fail(new Error("Elhadry Console connection changed"))
+            return yield* Effect.fail(new Error("OpenCode Console connection changed"))
           }
           const credential = yield* ctx.integration.connection.resolve(active)
           if (!credential || credential.type === "external")
-            return yield* Effect.fail(new Error("Elhadry Console is not connected"))
+            return yield* Effect.fail(new Error("OpenCode Console is not connected"))
           const metadata = credential.metadata
           const orgID = typeof metadata?.orgID === "string" ? metadata.orgID : undefined
           const token = credential.type === "oauth" ? credential.access : credential.key
@@ -284,7 +284,7 @@ export const OpencodePlugin = define<HttpClient.HttpClient | Bus.Service | Confi
 
     yield* ctx.integration.transform((editor) => {
       editor.update("opencode", (integration) => {
-        integration.name = "Elhadry Console"
+        integration.name = "OpenCode Console"
       })
       editor.method.update(oauth(http))
       editor.method.update({ integrationID: "opencode", method: { type: "key", label: "API key (service account)" } })

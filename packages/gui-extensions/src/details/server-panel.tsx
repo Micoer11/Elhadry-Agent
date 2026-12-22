@@ -478,7 +478,7 @@ function ServicePopover(props: ServiceMenuProps & ServiceBodyProps & { empty: bo
       >
         <Icon name={props.service.icon} class="shrink-0 text-v2-icon-icon-muted" />
         <span class="session-summary-label">{ctx.t(props.service.label)}</span>
-        <Icon name="chevron-right" class="session-summary-menu-indicator shrink-0 text-v2-icon-icon-muted" />
+        <Icon name="chevron-right" size="small" class="session-summary-menu-indicator shrink-0" />
       </button>
     )
   }
@@ -499,7 +499,7 @@ function ServicePopover(props: ServiceMenuProps & ServiceBodyProps & { empty: bo
       <Popover.Trigger as="button" type="button" class="session-summary-row">
         <Icon name={props.service.icon} class="shrink-0 text-v2-icon-icon-muted" />
         <span class="session-summary-label">{ctx.t(props.service.label)}</span>
-        <Icon name="fill-triangle-down" class="session-summary-menu-indicator shrink-0 text-v2-icon-icon-muted" />
+        <Icon name="chevron-down" size="small" class="session-summary-menu-indicator shrink-0" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

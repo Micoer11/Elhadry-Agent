@@ -41,4 +41,12 @@ export default {
   "open.fileExplorer": "File Explorer",
   "open.fileManager": "File Manager",
   "command.open": "Open file",
+  "sidebar.context.newFile": "New file",
+  "sidebar.context.newFolder": "New folder",
+  "sidebar.context.fileName": "File name",
+  "sidebar.context.folderName": "Folder name",
+  "sidebar.context.create": "Create",
+  "sidebar.context.nameRequired": "Enter a name.",
+  "sidebar.context.nameExists": "A file or folder with this name already exists.",
+  "sidebar.context.createFailed": "Could not create the file or folder.",
 }

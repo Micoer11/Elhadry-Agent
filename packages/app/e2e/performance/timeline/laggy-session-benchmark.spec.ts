@@ -1,28 +1,21 @@
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs"
-import type { SessionMessageInfo } from "@elhadry/client/promise"
+import { Schema } from "effect"
+import { SessionTransfer } from "@elhadry/schema/session-transfer"
 import { base64Encode } from "@elhadry/util/encode"
+import { comparablePath } from "@elhadry/util/path"
 import { timelineCategories, timelinePresets } from "@elhadry/session-ui/timeline/detail"
 import { mockOpenCodeServer } from "../../utils/mock-server"
 import { expectSessionTitle } from "../../utils/waits"
 import { benchmark, expect } from "../benchmark"
 import { measureSessionSwitch, waitForStableTimeline } from "./session-tab-switch-probe"
 import { sessionHref } from "../../utils/app"
+import { sidebarSessionRow } from "../../utils/workspace"
 import { startChromeTrace } from "../chrome-trace"
 
 const file = process.env.LAGGY_SESSION_FILE
 
 const session = file
-  ? (JSON.parse(readFileSync(file, "utf8")) as {
-      info: {
-        id: string
-        projectID: string
-        title: string
-        model?: { id: string; providerID: string }
-        location: { directory: string }
-        time: { created: number; updated: number }
-      }
-      messages: SessionMessageInfo[]
-    })
+  ? Schema.decodeUnknownSync(SessionTransfer.Data)(JSON.parse(readFileSync(file, "utf8")))
   : undefined
 
 const sourceID = "ses_laggy_benchmark_source"
@@ -123,18 +116,22 @@ for (const mode of ["compact", "ungrouped"] as const) {
         },
       })
     await page.addInitScript(
-      ({ detail, directory, server, sessionIDs, dirBase64 }) => {
+      ({ detail, directory, server, sessionIDs, dirBase64, expandedKey }) => {
         localStorage.setItem("settings.v3", JSON.stringify({ general: { timelineDetail: detail } }))
         localStorage.setItem(
-          "opencode.global.dat:server",
+          "elhadry.global.dat:server",
           JSON.stringify({
             projects: { local: [{ worktree: directory, expanded: true }] },
             lastProject: { local: directory },
           }),
         )
         localStorage.setItem(
-          "opencode.window.browser.dat:tabs",
+          "elhadry.window.browser.dat:tabs",
           JSON.stringify(sessionIDs.map((sessionId) => ({ type: "session", server, dirBase64, sessionId }))),
+        )
+        localStorage.setItem(
+          "elhadry.window.browser.dat:sidebar-projects",
+          JSON.stringify({ expanded: { [expandedKey]: true } }),
         )
       },
       {
@@ -143,6 +140,7 @@ for (const mode of ["compact", "ungrouped"] as const) {
         server: process.env.PLAYWRIGHT_BASE_URL!,
         sessionIDs: [sourceID, session.info.id],
         dirBase64: base64Encode(directory),
+        expandedKey: comparablePath(directory),
       },
     )
     await page.goto(sessionHref(sourceID))
@@ -172,7 +170,7 @@ for (const mode of ["compact", "ungrouped"] as const) {
         requireBottomAnchor: true,
         href: sessionHref(session.info.id),
         switch: async () => {
-          await page.locator(`[data-slot="titlebar-tabs"] a[href="${sessionHref(session.info.id)}"]`).click()
+          await sidebarSessionRow(page, session.info.title).click()
         },
       })
 
@@ -194,7 +192,9 @@ for (const mode of ["compact", "ungrouped"] as const) {
         messageResources: await page.evaluate((sessionID) => {
           const start = performance.getEntriesByName("session-switch:start").at(-1)!.startTime
 
-          return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+          return performance
+            .getEntriesByType("resource")
+            .filter((entry): entry is PerformanceResourceTiming => entry instanceof PerformanceResourceTiming)
             .filter(
               (entry) =>
                 entry.startTime >= start && new URL(entry.name).pathname === `/api/session/${sessionID}/message`,
@@ -216,7 +216,7 @@ for (const mode of ["compact", "ungrouped"] as const) {
         break
       }
 
-      await page.locator(`[data-slot="titlebar-tabs"] a[href="${sessionHref(sourceID)}"]`).click()
+      await sidebarSessionRow(page, "Benchmark source").click()
       await expectSessionTitle(page, "Benchmark source")
       await expect(page.locator('[data-slot="user-message-text"]')).toHaveText("Benchmark source")
       await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeEditable()

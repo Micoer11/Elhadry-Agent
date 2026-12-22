@@ -123,6 +123,23 @@ export const VcsGroup = HttpApiGroup.make("server.vcs")
         }),
       ),
   )
+  .add(
+    HttpApiEndpoint.post("vcs.revert", "/api/vcs/revert", {
+      query: LocationQuery,
+      payload: Vcs.RevertInput,
+      success: HttpApiSchema.NoContent,
+      error: [InvalidRequestError, ServiceUnavailableError],
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "vcs.revert",
+          summary: "Revert working changes",
+          description:
+            "Restore the listed files, or every uncommitted change in the requested location when files is omitted, to their last committed state. Reverting never rewrites commits: tracked changes are restored from HEAD and untracked files are deleted. Fails before the first commit or when a listed file has no uncommitted change.",
+        }),
+      ),
+  )
   .annotateMerge(
     OpenApi.annotations({
       title: "vcs",

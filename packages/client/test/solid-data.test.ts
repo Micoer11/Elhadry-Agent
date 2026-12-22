@@ -2,7 +2,14 @@ import { expect, test } from "bun:test"
 import { getEventListeners } from "node:events"
 import { createRoot } from "solid-js"
 import { createData, type CreateDataInput } from "../src/solid"
-import { OpenCode, type ModelInfo, type OpenCodeEvent, type Project, type SessionInfo } from "../src/promise"
+import {
+  OpenCode,
+  type ModelInfo,
+  type OpenCodeEvent,
+  type Project,
+  type ProviderInfo,
+  type SessionInfo,
+} from "../src/promise"
 
 const session = (viewed: number): SessionInfo => ({
   id: "ses_refresh",
@@ -997,6 +1004,174 @@ test("revalidates model discovery when an update overtakes an in-flight model li
   }
 })
 
+test("shows a seeded model catalog while its refresh is offline", async () => {
+  let requests = 0
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async () => {
+      requests++
+      throw new Error("Offline")
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event: { on: () => () => {}, listen: () => () => {} },
+      connection: { status: () => "connected" },
+    }),
+    dispose,
+  }))
+  const project = { directory: "/project" }
+
+  try {
+    setup.data.location.seedCatalog(project, {
+      provider: [catalogProvider("company", "Company")],
+      model: [catalogModel("company", "chat", "Cached chat")],
+    })
+    expect(setup.data.location.provider.list(project)?.map((provider) => provider.id)).toEqual(["company"])
+    expect(setup.data.location.model.list(project)?.map((model) => model.name)).toEqual(["Cached chat"])
+
+    await Promise.allSettled([
+      setup.data.location.provider.sync(project),
+      setup.data.location.model.sync(project),
+    ])
+    expect(requests).toBe(2)
+    expect(setup.data.location.provider.list(project)?.map((provider) => provider.id)).toEqual(["company"])
+    expect(setup.data.location.model.list(project)?.map((model) => model.name)).toEqual(["Cached chat"])
+  } finally {
+    setup.dispose()
+  }
+})
+
+test("merges a fresh catalog, drops removed providers, and keeps cached discovery-backed models", async () => {
+  const reports: { provider?: string[]; model?: string[] }[] = []
+  let modelResponse = [catalogModel("company", "chat", "Cached chat")]
+  const providers = [catalogProvider("company", "Company"), catalogProvider("discovery", "Discovery")]
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async (input, init) => {
+      const url = new URL((input instanceof Request ? input : new Request(input, init)).url)
+      const location = { directory: url.searchParams.get("location[directory]") ?? "/project" }
+      if (url.pathname === "/api/provider") return Response.json({ location, data: providers })
+      if (url.pathname === "/api/model") return Response.json({ location, data: modelResponse })
+      throw new Error(`Unexpected request: ${url}`)
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event: { on: () => () => {}, listen: () => () => {} },
+      connection: { status: () => "connected" },
+      onLocationCatalog: (catalog) =>
+        reports.push({
+          provider: catalog.provider?.map((provider) => provider.id),
+          model: catalog.model?.map((model) => `${model.providerID}/${model.id}:${model.name}`),
+        }),
+    }),
+    dispose,
+  }))
+  const project = { directory: "/project" }
+
+  try {
+    setup.data.location.seedCatalog(project, {
+      provider: [...providers, catalogProvider("legacy", "Legacy")],
+      model: [
+        catalogModel("company", "chat", "Cached chat"),
+        catalogModel("discovery", "disc-1", "Cached discovery"),
+        catalogModel("legacy", "old", "Legacy model"),
+      ],
+    })
+
+    // Provider sync runs first so the model merge sees which providers still exist.
+    await setup.data.location.provider.sync(project)
+    modelResponse = [catalogModel("company", "chat", "Fresh chat"), catalogModel("company", "new", "New chat")]
+    await setup.data.location.model.sync(project)
+
+    expect(setup.data.location.provider.list(project)?.map((provider) => provider.id)).toEqual([
+      "company",
+      "discovery",
+    ])
+    expect(setup.data.location.model.list(project)?.map((model) => `${model.providerID}/${model.id}:${model.name}`)).toEqual([
+      "company/chat:Fresh chat",
+      "company/new:New chat",
+      "discovery/disc-1:Cached discovery",
+    ])
+    expect(reports.at(-1)).toEqual({
+      provider: ["company", "discovery"],
+      model: ["company/chat:Fresh chat", "company/new:New chat", "discovery/disc-1:Cached discovery"],
+    })
+  } finally {
+    setup.dispose()
+  }
+})
+
+test("adds newly discovered models when model.updated refreshes a seeded catalog", async () => {
+  const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
+  const requests: string[] = []
+  const providers = [catalogProvider("company", "Company"), catalogProvider("discovery", "Discovery")]
+  let models = [catalogModel("company", "chat", "Cached chat")]
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async (input, init) => {
+      const url = new URL((input instanceof Request ? input : new Request(input, init)).url)
+      requests.push(url.pathname)
+      const location = { directory: url.searchParams.get("location[directory]") ?? "/project" }
+      if (url.pathname === "/api/provider") return Response.json({ location, data: providers })
+      if (url.pathname === "/api/model") return Response.json({ location, data: models })
+      throw new Error(`Unexpected request: ${url}`)
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event: {
+        on: () => () => {},
+        listen(handler) {
+          listeners.add(handler)
+          return () => listeners.delete(handler)
+        },
+      },
+      connection: { status: () => "connected" },
+    }),
+    dispose,
+  }))
+  const project = { directory: "/project" }
+
+  try {
+    setup.data.location.seedCatalog(project, {
+      provider: providers,
+      model: [catalogModel("company", "chat", "Cached chat"), catalogModel("discovery", "disc-1", "Cached discovery")],
+    })
+    await setup.data.location.provider.sync(project)
+    models = [catalogModel("company", "chat", "Fresh chat"), catalogModel("company", "new", "Discovered chat")]
+    const event: OpenCodeEvent = {
+      id: "evt_discovered_model",
+      created: 1,
+      type: "model.updated",
+      location: project,
+      data: {},
+    }
+    listeners.forEach((listener) => listener({ name: event.type, details: event }))
+
+    await wait(
+      () =>
+        setup.data.location.model.list(project)?.some((model) => model.name === "Discovered chat") === true &&
+        setup.data.location.model.list(project)?.some((model) => model.name === "Cached discovery") === true,
+    )
+    expect(requests).toEqual(["/api/provider", "/api/model"])
+    expect(setup.data.location.model.list(project)?.map((model) => model.name)).toEqual([
+      "Fresh chat",
+      "Discovered chat",
+      "Cached discovery",
+    ])
+  } finally {
+    setup.dispose()
+  }
+})
+
 test("refreshes references for the location an update names", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const requests: URL[] = []
@@ -1500,6 +1675,56 @@ test("projects background user shell metadata from durable shell data", () => {
   }
 })
 
+test("resolves an empty default location from the first project without querying an empty directory", async () => {
+  const locationQueries: (string | null)[] = []
+  let projects: Project[] = []
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async (input, init) => {
+      const url = new URL((input instanceof Request ? input : new Request(input, init)).url)
+      if (url.pathname === "/api/project") return Response.json(projects)
+      if (url.pathname === "/api/location") {
+        const directory = url.searchParams.get("location[directory]")
+        locationQueries.push(directory)
+        if (!directory) return new Response(null, { status: 400 })
+        return Response.json({
+          directory,
+          project: { id: "project_default", directory, canonical: directory },
+        })
+      }
+      throw new Error(`Unexpected request: ${url.pathname}`)
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "",
+      event: { on: () => () => {}, listen: () => () => {} },
+    }),
+    dispose,
+  }))
+  try {
+    await setup.data.location.syncInfo()
+    expect(locationQueries).toEqual([])
+    expect(setup.data.location.default()).toEqual({ directory: "" })
+
+    projects = [
+      {
+        id: "project_default",
+        canonical: "/documents/Elhadry Project",
+        time: { created: 1, updated: 1 },
+        sandboxes: [],
+      },
+    ]
+    await setup.data.location.syncInfo()
+    expect(locationQueries).toEqual(["/documents/Elhadry Project"])
+    expect(setup.data.location.default()).toEqual({ directory: "/documents/Elhadry Project" })
+    expect(setup.data.location.info()?.directory).toBe("/documents/Elhadry Project")
+  } finally {
+    setup.dispose()
+  }
+})
+
 function modelInfo(name: string): ModelInfo {
   return {
     id: "chat",
@@ -1514,6 +1739,14 @@ function modelInfo(name: string): ModelInfo {
     enabled: true,
     limit: { context: 8192, output: 1024 },
   }
+}
+
+function catalogModel(providerID: string, id: string, name = id): ModelInfo {
+  return { ...modelInfo(name), id, modelID: id, providerID }
+}
+
+function catalogProvider(id: string, name = id): ProviderInfo {
+  return { id, name, activation: "enabled", package: "aisdk:@ai-sdk/openai" }
 }
 
 function activityFixture(read: () => Response | Promise<Response>, sessions: SessionInfo[] = []) {

@@ -2,6 +2,8 @@ import { createMemo, createUniqueId, onCleanup, Show, type Accessor } from "soli
 import { createStore } from "solid-js/store"
 import { createQuery, keepPreviousData } from "@tanstack/solid-query"
 import { Icon } from "@elhadry/ui/icon"
+import { IconButton } from "@elhadry/ui/icon-button"
+import { Tooltip } from "@elhadry/ui/tooltip"
 import { SessionFilePanelV2, SessionFilePanelV2Empty } from "@elhadry/session-ui/v2/session-file-panel-v2"
 import { SessionReviewV2Sidebar, SessionReviewV2SidebarToggle } from "@elhadry/session-ui/v2/session-review-v2"
 import { getFilename } from "@elhadry/util/path"
@@ -16,6 +18,7 @@ import {
   type SessionScreen,
 } from "../sdk"
 import { current, useShared } from "./context"
+import { createFileCreator } from "./create-menu"
 import SessionFileList, { applyFileListKeyDown } from "./list"
 import { fileTabPath, isFileTab } from "./path"
 import FileTreeV2 from "./tree-v2"
@@ -40,6 +43,7 @@ export function SessionFileBrowserTab(props: {
   const ctx = useExtension()
   const shared = useShared()
   const file = props.screen.file
+  const create = createFileCreator(props)
   const resultsID = `session-file-browser-results-${createUniqueId()}`
   const [store, setStore] = createStore<{ explicitHighlight?: string }>({})
   const filter = () => shared.filter.get(props.session.key)
@@ -119,72 +123,99 @@ export function SessionFileBrowserTab(props: {
         )
       }
       sidebar={
-        <SessionReviewV2Sidebar
-          open={sidebarOpened()}
-          transition={props.state.transition()}
-          title={<span class="truncate font-[530]">{title()}</span>}
-          filter={filter()}
-          onFilterChange={setFilter}
-          onFilterKeyDown={onFilterKeyDown}
-          filterAutofocus={props.placeholder && !props.mobile}
-          filterRef={(element) => props.filterRef?.(element)}
-          filterControls={resultsID}
-          filterActiveDescendant={highlighted() ? optionID(highlighted()!) : undefined}
-          filterExpanded={query().length > 0 && files().length > 0}
-          width={props.state.width()}
-          onWidthChange={props.mobile ? undefined : props.state.resize}
-        >
-          <Show
-            when={query()}
-            fallback={
-              <FileTreeV2
-                session={props.session}
-                screen={props.screen}
-                active={props.active}
-                kinds={props.kinds}
-                draggable={!props.mobile}
-                onFileClick={(node) => props.onSelect(node.path)}
-                onFileDoubleClick={(node) => props.onSelectPermanent(node.path)}
-              />
-            }
-          >
-            <Show
-              when={!loading()}
-              fallback={
-                <div role="status" class="px-2 py-2 text-12-regular text-text-weak">
-                  {ctx.t("common.loading")}
-                  {ctx.t("common.loading.ellipsis")}
-                </div>
+        <>
+          <div class="flex h-full min-h-0 shrink-0" onContextMenu={create.contextMenu}>
+            <SessionReviewV2Sidebar
+              open={sidebarOpened()}
+              transition={props.state.transition()}
+              title={<span class="truncate font-[530]">{title()}</span>}
+              actions={
+                <>
+                  <Tooltip value={ctx.t("sidebar.context.newFile")} placement="bottom">
+                    <IconButton
+                      icon={<Icon name="plus" />}
+                      variant="ghost-muted"
+                      size="small"
+                      aria-label={ctx.t("sidebar.context.newFile")}
+                      onClick={(event) => create.openNear("file", event.currentTarget)}
+                    />
+                  </Tooltip>
+                  <Tooltip value={ctx.t("sidebar.context.newFolder")} placement="bottom">
+                    <IconButton
+                      icon={<Icon name="folder-add-left" />}
+                      variant="ghost-muted"
+                      size="small"
+                      aria-label={ctx.t("sidebar.context.newFolder")}
+                      onClick={(event) => create.openNear("folder", event.currentTarget)}
+                    />
+                  </Tooltip>
+                </>
               }
+              filter={filter()}
+              onFilterChange={setFilter}
+              onFilterKeyDown={onFilterKeyDown}
+              filterAutofocus={props.placeholder && !props.mobile}
+              filterRef={(element) => props.filterRef?.(element)}
+              filterControls={resultsID}
+              filterActiveDescendant={highlighted() ? optionID(highlighted()!) : undefined}
+              filterExpanded={query().length > 0 && files().length > 0}
+              width={props.state.width()}
+              onWidthChange={props.mobile ? undefined : props.state.resize}
             >
               <Show
-                when={files().length > 0}
+                when={query()}
                 fallback={
-                  <div role="status" class="px-2 py-2 text-12-regular text-text-weak">
-                    {ctx.t("palette.empty")}
-                  </div>
+                  <FileTreeV2
+                    session={props.session}
+                    screen={props.screen}
+                    active={props.active}
+                    kinds={props.kinds}
+                    draggable={!props.mobile}
+                    onFileClick={(node) => props.onSelect(node.path)}
+                    onFileDoubleClick={(node) => props.onSelectPermanent(node.path)}
+                  />
                 }
               >
-                <SessionFileList
-                  session={props.session}
-                  screen={props.screen}
-                  id={resultsID}
-                  role="listbox"
-                  optionID={optionID}
-                  files={files()}
-                  kinds={props.kinds}
-                  active={props.active}
-                  highlighted={highlighted()}
-                  onFileClick={(path) => {
-                    setExplicitHighlight(path)
-                    props.onSelect(path)
-                  }}
-                  onFileDoubleClick={props.onSelectPermanent}
-                />
+                <Show
+                  when={!loading()}
+                  fallback={
+                    <div role="status" class="px-2 py-2 text-12-regular text-text-weak">
+                      {ctx.t("common.loading")}
+                      {ctx.t("common.loading.ellipsis")}
+                    </div>
+                  }
+                >
+                  <Show
+                    when={files().length > 0}
+                    fallback={
+                      <div role="status" class="px-2 py-2 text-12-regular text-text-weak">
+                        {ctx.t("palette.empty")}
+                      </div>
+                    }
+                  >
+                    <SessionFileList
+                      session={props.session}
+                      screen={props.screen}
+                      id={resultsID}
+                      role="listbox"
+                      optionID={optionID}
+                      files={files()}
+                      kinds={props.kinds}
+                      active={props.active}
+                      highlighted={highlighted()}
+                      onFileClick={(path) => {
+                        setExplicitHighlight(path)
+                        props.onSelect(path)
+                      }}
+                      onFileDoubleClick={props.onSelectPermanent}
+                    />
+                  </Show>
+                </Show>
               </Show>
-            </Show>
-          </Show>
-        </SessionReviewV2Sidebar>
+            </SessionReviewV2Sidebar>
+          </div>
+          {create.view()}
+        </>
       }
     >
       <Show

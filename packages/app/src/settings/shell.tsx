@@ -61,9 +61,9 @@ const rootClientTabs = [
 ] as const
 
 const serverTabs = [
-  { value: "workspaces", icon: pageIcons.workspaces, label: "settings.tab.workspaces" },
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
   { value: "models", icon: pageIcons.models, label: "settings.models.title" },
+  { value: "workspaces", icon: pageIcons.workspaces, label: "settings.tab.workspaces" },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
 ] as const
 
@@ -288,12 +288,12 @@ function RootSettings() {
     })),
   )
 
+  const mainExtensionPages = createMemo(() => extensionPages().filter((item) => item.placement === "main"))
+  const endExtensionPages = createMemo(() => extensionPages().filter((item) => item.placement === "end"))
+
   const groups = createMemo<SettingsNavGroup[]>(() => [
     {
-      items: [
-        ...rootClientTabs.map((item) => ({ ...item, label: language.t(item.label) })),
-        ...extensionPages().filter((item) => item.placement === "main"),
-      ],
+      items: rootClientTabs.map((item) => ({ ...item, label: language.t(item.label) })),
     },
     ...(multiple()
       ? [
@@ -320,13 +320,12 @@ function RootSettings() {
             ],
           },
         ]),
+    ...(mainExtensionPages().length > 0 ? [{ items: mainExtensionPages() }] : []),
     ...(experimentalSettingsAvailable
       ? [{ items: experimentalTab.map((item) => ({ ...item, label: language.t(item.label) })) }]
       : []),
     ...(guiExtensions ? [{ items: guiExtensionsTab.map((item) => ({ ...item, label: language.t(item.label) })) }] : []),
-    ...(extensionPages().some((item) => item.placement === "end")
-      ? [{ items: extensionPages().filter((item) => item.placement === "end") }]
-      : []),
+    ...(endExtensionPages().length > 0 ? [{ items: endExtensionPages() }] : []),
     { items: aboutTab.map((item) => ({ ...item, label: language.t(item.label) })) },
   ])
 

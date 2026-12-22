@@ -10,6 +10,9 @@ import type {
   ServerConnectInput,
   ServerConnectOutput,
   ServerPasswordOutput,
+  ServerPreferencesOutput,
+  ServerSavePreferencesInput,
+  ServerSavePreferencesOutput,
   LocationGetInput,
   LocationGetOutput,
   LocationReloadOutput,
@@ -120,6 +123,8 @@ import type {
   ModelListOutput,
   ModelDefaultInput,
   ModelDefaultOutput,
+  ModelRefreshInput,
+  ModelRefreshOutput,
   ExperimentalGenerateTextInput,
   ExperimentalGenerateTextOutput,
   ExperimentalGenerateImageInput,
@@ -210,6 +215,8 @@ import type {
   FileListOutput,
   FileFindInput,
   FileFindOutput,
+  ExperimentalFileMkdirInput,
+  ExperimentalFileMkdirOutput,
   ExperimentalFileWatchInput,
   ExperimentalFileWatchOutput,
   ExperimentalFileUnwatchInput,
@@ -310,6 +317,8 @@ import type {
   VcsBranchListOutput,
   VcsDiffInput,
   VcsDiffOutput,
+  VcsRevertInput,
+  VcsRevertOutput,
   DebugHeapDumpInput,
   DebugHeapDumpOutput,
   DebugLocationListOutput,
@@ -375,11 +384,21 @@ const EndpointServerConnect = (raw: RawClient["server.server"]) => (input: Serve
 const EndpointServerPassword = (raw: RawClient["server.server"]) => () =>
   preserveEffect<ServerPasswordOutput>()(raw["server.password"]({}).pipe(Effect.mapError(mapClientError)))
 
+const EndpointServerPreferences = (raw: RawClient["server.server"]) => () =>
+  preserveEffect<ServerPreferencesOutput>()(raw["server.preferences"]({}).pipe(Effect.mapError(mapClientError)))
+
+const EndpointServerSavePreferences = (raw: RawClient["server.server"]) => (input?: ServerSavePreferencesInput) =>
+  preserveEffect<ServerSavePreferencesOutput>()(
+    raw["server.savePreferences"]({ query: { locale: input?.["locale"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
 const adaptGroupServer = (raw: RawClient["server.server"]) => ({
   info: EndpointServerInfo(raw),
   pair: EndpointServerPair(raw),
   connect: EndpointServerConnect(raw),
   password: EndpointServerPassword(raw),
+  preferences: EndpointServerPreferences(raw),
+  savePreferences: EndpointServerSavePreferences(raw),
 })
 
 const EndpointLocationGet = (raw: RawClient["server.location"]) => (input?: LocationGetInput) =>
@@ -933,7 +952,7 @@ const EndpointMessageFilesRemove = (raw: RawClient["server.message"]) => (input:
   preserveEffect<MessageFilesRemoveOutput>()(
     raw["session.message.files.remove"]({
       params: { sessionID: input["sessionID"], messageID: input["messageID"] },
-      payload: { indexes: input["indexes"] },
+      payload: { indexes: input["indexes"], references: input["references"] },
     }).pipe(Effect.mapError(mapClientError)),
   )
 
@@ -955,9 +974,15 @@ const EndpointModelDefault = (raw: RawClient["server.model"]) => (input?: ModelD
     raw["model.default"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointModelRefresh = (raw: RawClient["server.model"]) => (input?: ModelRefreshInput) =>
+  preserveEffect<ModelRefreshOutput>()(
+    raw["model.refresh"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
 const adaptGroupModel = (raw: RawClient["server.model"]) => ({
   list: EndpointModelList(raw),
   default: EndpointModelDefault(raw),
+  refresh: EndpointModelRefresh(raw),
 })
 
 const EndpointExperimentalGenerateText =
@@ -1432,6 +1457,13 @@ const EndpointFileFind = (raw: RawClient["server.fs"]) => (input: FileFindInput)
 
 const adaptGroupFile = (raw: RawClient["server.fs"]) => ({ list: EndpointFileList(raw), find: EndpointFileFind(raw) })
 
+const EndpointExperimentalFileMkdir = (raw: RawClient["server.fs"]) => (input: ExperimentalFileMkdirInput) =>
+  preserveEffect<ExperimentalFileMkdirOutput>()(
+    raw["fs.mkdir"]({ query: { location: input["location"], path: input["path"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
 const EndpointExperimentalFileWatch = (raw: RawClient["server.fs"]) => (input: ExperimentalFileWatchInput) =>
   preserveEffect<ExperimentalFileWatchOutput>()(
     raw["fs.watch"]({
@@ -1449,6 +1481,7 @@ const EndpointExperimentalFileUnwatch = (raw: RawClient["server.fs"]) => (input:
   )
 
 const adaptGroupExperimentalFile = (raw: RawClient["server.fs"]) => ({
+  mkdir: EndpointExperimentalFileMkdir(raw),
   watch: EndpointExperimentalFileWatch(raw),
   unwatch: EndpointExperimentalFileUnwatch(raw),
 })
@@ -1932,6 +1965,13 @@ const EndpointVcsDiff = (raw: RawClient["server.vcs"]) => (input: VcsDiffInput) 
     }).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointVcsRevert = (raw: RawClient["server.vcs"]) => (input?: VcsRevertInput) =>
+  preserveEffect<VcsRevertOutput>()(
+    raw["vcs.revert"]({ query: { location: input?.["location"] }, payload: { files: input?.["files"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
 const adaptGroupVcs = (raw: RawClient["server.vcs"]) => ({
   init: EndpointVcsInit(raw),
   get: EndpointVcsGet(raw),
@@ -1939,6 +1979,7 @@ const adaptGroupVcs = (raw: RawClient["server.vcs"]) => ({
   status: EndpointVcsStatus(raw),
   branch: { list: EndpointVcsBranchList(raw) },
   diff: EndpointVcsDiff(raw),
+  revert: EndpointVcsRevert(raw),
 })
 
 const EndpointDebugHeapDump = (raw: RawClient["server.debug"]) => (input?: DebugHeapDumpInput) =>
@@ -2154,6 +2195,8 @@ const adaptClient = (raw: RawClient) => {
     },
     file: {
       ...client.file,
+      /** @deprecated Use `client.experimental.file.mkdir`. Removed in the next minor. */
+      mkdir: client.experimental.file.mkdir,
       /** @deprecated Use `client.experimental.file.watch`. Removed in the next minor. */
       watch: client.experimental.file.watch,
       /** @deprecated Use `client.experimental.file.unwatch`. Removed in the next minor. */

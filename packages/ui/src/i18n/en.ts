@@ -80,16 +80,6 @@ const source = {
   "ui.sessionTurn.error.freeUsageExceeded": "Free usage exceeded",
   "ui.sessionTurn.error.addCredits": "Add credits",
 
-  "dialog.usageExceeded.freeTier.title": "Free limit reached",
-  "dialog.usageExceeded.freeTier.description":
-    "Subscribe to Elhadry Go for reliable access to the best open-source models for $10/month.",
-  "dialog.usageExceeded.freeTier.reset": "Your free messages reset at {{time}}.",
-  "dialog.usageExceeded.freeTier.actionLabel": "Subscribe",
-  "dialog.usageExceeded.accountRateLimit.title": "Go limit reached",
-  "dialog.usageExceeded.accountRateLimit.description":
-    "Usage limit reached. To continue using this model now, enable usage from your available balance",
-  "dialog.usageExceeded.accountRateLimit.actionLabel": "Open settings",
-
   "ui.sessionTurn.status.delegating": "Delegating work",
   "ui.sessionTurn.status.planning": "Planning next steps",
   "ui.sessionTurn.status.gatheringContext": "Exploring",
@@ -113,6 +103,7 @@ const source = {
   "ui.messagePart.compaction.started": "Session compaction started",
   "ui.messagePart.compaction.queued": "Session compaction queued",
   "ui.messagePart.compaction.running": "Compacting",
+  "ui.messagePart.compaction.completed": "Compacted",
   "ui.messagePart.compaction.failed": "Session compaction failed",
   "ui.messagePart.compaction.cancelled": "Session compaction cancelled",
   "ui.messagePart.compaction.interrupted": "Session compaction interrupted",
@@ -247,6 +238,10 @@ const source = {
   "ui.message.copyFullMessage": "Copy full message",
   "ui.message.forkMessage": "Fork to new session",
   "ui.message.revertMessage": "Revert message",
+  "ui.message.revert.saveChanges": "Do you want to save the changes?",
+  "ui.message.revert.saveChangesDescription": "Save keeps the file changes. Don't save restores the files to how they were before this message.",
+  "ui.message.revert.save": "Save",
+  "ui.message.revert.discard": "Don't save",
   "ui.message.moveToQueue": "Move to queue",
   "ui.message.pending": "Pending",
   "ui.message.voice": "Voice",

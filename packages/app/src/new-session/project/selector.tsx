@@ -7,7 +7,9 @@
   splitProps,
   type Accessor,
   type ComponentProps,
+  type JSX,
 } from "solid-js"
+import { Predicate } from "effect"
 import { createStore } from "solid-js/store"
 import { Menu } from "@elhadry/ui/menu"
 import { Icon } from "@elhadry/ui/icon"
@@ -82,12 +84,18 @@ export function createPromptProjectController(input: {
 
   const selected = () => current() ?? input.controls().available[0]
 
+  const projectName = (project: PromptProject) => {
+    const name = displayName(project)
+
+    return !project.name && name === "Elhadry Project" ? language.t("desktop.onboarding.defaultProject") : name
+  }
+
   const projects = () => {
     const search = store.search.trim().toLowerCase()
 
     if (!search) return input.controls().available
 
-    return input.controls().available.filter((project) => displayName(project).toLowerCase().includes(search))
+    return input.controls().available.filter((project) => projectName(project).toLowerCase().includes(search))
   }
 
   const servers = () =>
@@ -152,7 +160,7 @@ export function createPromptProjectController(input: {
 
     const first = input
       .controls()
-      .available.find((project) => !search || displayName(project).toLowerCase().includes(search))
+      .available.find((project) => !search || projectName(project).toLowerCase().includes(search))
 
     setStore({
       search: value,
@@ -166,6 +174,7 @@ export function createPromptProjectController(input: {
     projects,
     servers,
     projectKey,
+    projectName,
     actionKey,
     open: () => store.open,
     search: () => store.search,
@@ -570,6 +579,10 @@ export function PromptProjectAddButton(props: { controller: PromptProjectControl
   )
 }
 
+const isKeyDownHandler = (
+  handler: ComponentProps<"button">["onKeyDown"],
+): handler is JSX.EventHandler<HTMLButtonElement, KeyboardEvent> => Predicate.isFunction(handler)
+
 function ProjectTrigger(props: ComponentProps<"button"> & { controller: PromptProjectController }) {
   const [local, rest] = splitProps(props, ["controller", "class", "classList", "onClick", "onKeyDown"])
   const project = () => local.controller.selected()
@@ -595,7 +608,7 @@ function ProjectTrigger(props: ComponentProps<"button"> & { controller: PromptPr
           return
         }
 
-        if (typeof local.onKeyDown === "function") local.onKeyDown(event)
+        if (isKeyDownHandler(local.onKeyDown)) local.onKeyDown(event)
       }}
     >
       <Show
@@ -607,12 +620,12 @@ function ProjectTrigger(props: ComponentProps<"button"> & { controller: PromptPr
             when={getProjectAvatarSource(item().id, item().icon)}
             fallback={<Icon name="folder-outline" size="small" class="shrink-0 text-v2-icon-icon-base" />}
           >
-            {(source) => <ProjectAvatar src={source()} fallback={displayName(item())} />}
+            {(source) => <ProjectAvatar src={source()} fallback={local.controller.projectName(item())} />}
           </Show>
         )}
       </Show>
       <span class="min-w-0 truncate leading-5 text-v2-text-text-contrast">
-        {project() ? displayName(project()!) : local.controller.labels.new()}
+        {project() ? local.controller.projectName(project()!) : local.controller.labels.new()}
       </span>
       <Icon name="chevron-down" size="small" class="shrink-0 text-v2-icon-icon-muted" />
     </button>
@@ -641,11 +654,11 @@ function ProjectItem(props: {
       onSelect={() => props.onSelect(props.project)}
     >
       <ProjectAvatar
-        fallback={displayName(props.project)}
+        fallback={props.controller.projectName(props.project)}
         src={getProjectAvatarSource(props.project.id, props.project.icon)}
         variant={getProjectAvatarVariant(props.project.icon?.color)}
       />
-      <span class="min-w-0 truncate leading-5">{displayName(props.project)}</span>
+      <span class="min-w-0 truncate leading-5">{props.controller.projectName(props.project)}</span>
     </Menu.RadioItem>
   )
 }

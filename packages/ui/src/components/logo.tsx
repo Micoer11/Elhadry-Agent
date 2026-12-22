@@ -20,6 +20,30 @@ export const Mark = (props: { class?: string }) => {
   )
 }
 
+// Elhadry Free provider mark: geometric E with the app star tucked at its top-right.
+export const FreeMark = (props: { class?: string }) => {
+  return (
+    <svg
+      data-component="logo-free-mark"
+      classList={{ [props.class ?? ""]: !!props.class }}
+      viewBox="0 0 100 100"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <path
+        data-slot="logo-free-mark-e"
+        d="M18 28H44V34H24V55H42V61H24V82H44V88H18V28Z"
+        fill="var(--icon-strong-base, #ffffff)"
+      />
+      <path
+        data-slot="logo-free-mark-star"
+        d="M66 10C67.3 20.7 73.3 26.7 84 28C73.3 29.3 67.3 35.3 66 46C64.7 35.3 58.7 29.3 48 28C58.7 26.7 64.7 20.7 66 10Z"
+        fill="var(--icon-strong-base, #ffffff)"
+      />
+    </svg>
+  )
+}
+
 // Compact Elhadry Agent mark, same geometry as Mark above.
 export const Splash = (props: Pick<ComponentProps<"svg">, "ref" | "class">) => {
   return (

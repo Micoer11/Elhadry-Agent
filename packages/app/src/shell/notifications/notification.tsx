@@ -11,9 +11,31 @@ import { Persist, persisted, removePersisted } from "@/runtime/persistence/stora
 import { Persistence } from "@/runtime/persistence/schema"
 import { playSoundById } from "@/shell/notifications/sound"
 import type { createNotificationCoordinator } from "@/shell/notifications/coordinator"
+import { showToast } from "@/shell/notifications/toast"
 import { ServerConnection } from "@/runtime/server/registry"
 import { sessionIDHasOpenTab, useTabs } from "@/shell/tabs/tabs"
 import { useServer } from "@/runtime/server/current"
+import { openDeepSeekReloginDialog } from "./deepseek-relogin"
+
+const DEEPSEEK_CAPTCHA_REQUIRED_MARKER = "DEEPSEEK_CAPTCHA_REQUIRED"
+
+const DEEPSEEK_LOGIN_REQUIRED_MARKER = "DEEPSEEK_LOGIN_REQUIRED"
+
+const DEEPSEEK_MUTED_MARKER = "DEEPSEEK_ACCOUNT_MUTED"
+
+const DEEPSEEK_CHAT_URL = "https://chat.deepseek.com"
+
+type DeepSeekFailure = "captcha" | "login" | "muted"
+
+function deepSeekFailure(message: string | undefined): DeepSeekFailure | undefined {
+  if (!message) return
+
+  if (message.includes(DEEPSEEK_MUTED_MARKER)) return "muted"
+
+  if (message.includes(DEEPSEEK_CAPTCHA_REQUIRED_MARKER)) return "captcha"
+
+  if (message.includes(DEEPSEEK_LOGIN_REQUIRED_MARKER)) return "login"
+}
 
 type NotificationTabs = Pick<ReturnType<typeof useTabs>, "addSessionTab" | "rememberSessionRoute" | "select">
 
@@ -240,7 +262,82 @@ export function createServerNotificationState(input: {
     })
   }
 
-  const handleSessionError = (sessionID: string, eventID: string) => {
+  // Captcha challenges are solved by hand in the user's own browser; nothing here solves or bypasses them.
+  const openDeepSeekBrowser = () => {
+    const fallback = () => platform.openExternal(DEEPSEEK_CHAT_URL)
+
+    if (!platform.openBrowser) {
+      fallback()
+
+      return
+    }
+
+    void Promise.resolve(platform.openBrowser(DEEPSEEK_CHAT_URL))
+      .then((opened) => {
+        if (!opened) fallback()
+      })
+      .catch(fallback)
+  }
+
+  const openDeepSeekRelogin = () => {
+    if (openDeepSeekReloginDialog(input.key)) return
+
+    openDeepSeekBrowser()
+  }
+
+  const handleDeepSeekFailure = (eventID: string, failure: DeepSeekFailure) => {
+    if (failure === "muted") {
+      showToast({
+        title: language.t("deepseek.muted.title"),
+        description: language.t("deepseek.muted.description"),
+        variant: "error",
+        persistent: true,
+        actions: [{ label: language.t("common.dismiss"), onClick: "dismiss" }],
+      })
+
+      return
+    }
+
+    if (failure === "captcha") {
+      if (settings.sounds.agentEnabled()) {
+        void input.coordinator.sound(`${input.key}\0${eventID}`, () => playSoundById(settings.sounds.agent()))
+      }
+
+      showToast({
+        title: language.t("deepseek.captcha.title"),
+        description: language.t("deepseek.captcha.description"),
+        variant: "error",
+        persistent: true,
+        actions: [
+          { label: language.t("deepseek.captcha.openBrowser"), onClick: openDeepSeekBrowser },
+          { label: language.t("common.dismiss"), onClick: "dismiss" },
+        ],
+      })
+
+      return
+    }
+
+    showToast({
+      title: language.t("deepseek.login.title"),
+      description: language.t("deepseek.login.description"),
+      variant: "error",
+      persistent: true,
+      actions: [
+        { label: language.t("deepseek.login.relogin"), onClick: openDeepSeekRelogin },
+        { label: language.t("common.dismiss"), onClick: "dismiss" },
+      ],
+    })
+  }
+
+  const handleSessionError = (sessionID: string, eventID: string, message?: string) => {
+    const failure = deepSeekFailure(message)
+
+    if (failure) {
+      handleDeepSeekFailure(eventID, failure)
+
+      return
+    }
+
     void lookup(sessionID).then((session) => {
       if (disposed.value) return
 
@@ -266,7 +363,7 @@ export function createServerNotificationState(input: {
 
   const unsub = input.sdk.event.listen((event) => {
     if (event.type === "session.execution.failed") {
-      handleSessionError(event.data.sessionID, event.id)
+      handleSessionError(event.data.sessionID, event.id, event.data.error?.message)
 
       return
     }

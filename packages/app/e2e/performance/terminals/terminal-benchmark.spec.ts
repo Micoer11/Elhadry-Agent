@@ -5,11 +5,21 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Page } from "@playwright/test"
 import { benchmark, benchmarkDiagnostics, expect } from "../benchmark"
+import { seed } from "../../utils/app"
 import { mockOpenCodeServer } from "../../utils/mock-server"
 import { expectSessionTitle } from "../../utils/waits"
 import type {} from "./probe"
 
+type TerminalInteraction = {
+  returnMs?: number
+  newSessionReadyMs?: number
+  serializeMs?: number
+  serializedBytes?: number
+  teardownCpuMs?: number
+}
+
 // Use the same installed native PTY package as Core, with a fixture-owned process.
+// SAFETY: `@lydell/node-pty` is a native module installed by Core without type declarations; this mirrors the API the fixture uses.
 const native = createRequire(new URL("../../../../core/package.json", import.meta.url))("@lydell/node-pty") as {
   spawn: (
     file: string,
@@ -118,7 +128,7 @@ for (const scenario of ["visible-output", "hidden-output", "full-scrollback-tear
           all: [
             {
               id: "opencode",
-              name: "OpenCode",
+              name: "Elhadry Console",
               models: { test: { id: "test", name: "Test", limit: { context: 200_000 } } },
             },
           ],
@@ -166,16 +176,12 @@ for (const scenario of ["visible-output", "hidden-output", "full-scrollback-tear
           send = undefined
         })
       })
-      await page.addInitScript(
-        ({ server, sessionID }) => {
-          localStorage.setItem("settings.v3", JSON.stringify({ general: { terminalPlacement: "bottom" } }))
-          localStorage.setItem(
-            "opencode.window.browser.dat:tabs",
-            JSON.stringify([{ type: "session", server, sessionId: sessionID }]),
-          )
-        },
-        { server, sessionID },
-      )
+      await seed(page, {
+        projects: { local: [{ worktree: dir, expanded: true }] },
+        lastProject: { local: dir },
+        tabs: [{ session: sessionID, server }],
+        settings: { general: { terminalPlacement: "bottom" } },
+      })
       await page.goto(
         `${href}${process.env.TERMINAL_DRAW_PROBE && scenario !== "full-scrollback-teardown" ? "?terminalDrawProbe" : ""}`,
       )
@@ -247,7 +253,7 @@ for (const scenario of ["visible-output", "hidden-output", "full-scrollback-tear
           before.metrics.find((x) => x.name === "TaskDuration")!.value) *
         1000
 
-      let interaction: Record<string, unknown> = {}
+      let interaction: TerminalInteraction = {}
 
       if (scenario === "hidden-output") {
         const start = await page.evaluate(() => performance.now())
@@ -263,18 +269,17 @@ for (const scenario of ["visible-output", "hidden-output", "full-scrollback-tear
         expect(produced.scrollback).toBeGreaterThan(0)
         expect(produced.firstRecord).toBeGreaterThan(0)
         expect(produced.firstRecord).toBeLessThan(11_999)
-        const close = page.locator(`[data-titlebar-tab-slot]:has(a[href="${href}"]) [data-component="icon-button-v2"]`)
-        await expect(close).toBeVisible()
         const cpuBefore = await cdp.send("Performance.getMetrics")
         const start = await page.evaluate(() => performance.now())
-        await close.click()
-        await expect(page).toHaveURL("/")
-        await expect(page.locator('[data-component="home-session-search"]')).toBeVisible()
-        await expect(page.locator('[data-component="home-session-search"] input')).toBeEditable()
+        await page.keyboard.press("Control+w")
+        await expect(page).toHaveURL(/\/new-session\?draftId=/)
+        const editor = page.locator('[data-component="new-session"] [data-component="composer-editor"]')
+        await expect(editor).toBeVisible()
+        await expect(editor).toBeEditable()
         await expect.poll(() => page.evaluate(() => window.terminalProbe.serialized.length)).toBe(1)
         interaction = await page.evaluate(
           (start) => ({
-            homeReadyMs: performance.now() - start,
+            newSessionReadyMs: performance.now() - start,
             serializeMs: window.terminalProbe.serialized[0].ms,
             serializedBytes: window.terminalProbe.serialized[0].bytes,
           }),

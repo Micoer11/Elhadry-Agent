@@ -118,6 +118,19 @@ export const ModelState = Persistence.struct({
   ),
 })
 
+// The last provider and model catalogs per location, kept verbatim so a reopen paints the saved list while the
+// server refreshes it. The schema checks only the envelope; the arrays are server responses validated by the API.
+export const CatalogState = Persistence.struct({
+  entries: Persistence.record(
+    Persistence.struct({
+      directory: Schema.String,
+      provider: Persistence.array(Schema.Unknown),
+      model: Persistence.array(Schema.Unknown),
+      updated: Persistence.fallback(Schema.Number, () => 0),
+    }),
+  ),
+})
+
 export const VcsState = Persistence.struct({
   value: Schema.optional(
     Persistence.struct({

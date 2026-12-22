@@ -7,8 +7,8 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
 import type { LocalProject } from "@/shell/state/layout"
-import { fileManagerApp } from "@/home/projects/file-manager"
-import { useRevealProject } from "@/home/projects/reveal"
+import { fileManagerApp } from "./file-manager"
+import { useRevealProject } from "./reveal-project"
 
 export const ProjectOptions: Component<{
   server: ServerConnection.Any

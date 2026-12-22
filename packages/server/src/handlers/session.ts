@@ -227,7 +227,21 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         Effect.fn(function* (ctx) {
           yield* session
             .switchModel({ sessionID: ctx.params.sessionID, model: ctx.payload.model })
-            .pipe(Effect.catchTag("Session.NotFoundError", missingSession))
+            .pipe(
+              Effect.catchTag("Session.NotFoundError", missingSession),
+              Effect.catchTag("Session.ModelLockedError", (error) =>
+                Effect.fail(
+                  new InvalidRequestError({
+                    message:
+                      error.from === "deepseek-account"
+                        ? "This DeepSeek Account conversation cannot switch to another provider. Start a new conversation to use a different model."
+                        : "DeepSeek Account models can only be used in DeepSeek Account conversations. Start a new conversation to use DeepSeek Account.",
+                    kind: "model_locked",
+                    field: "model",
+                  }),
+                ),
+              ),
+            )
           return HttpApiSchema.NoContent.make()
         }),
       )

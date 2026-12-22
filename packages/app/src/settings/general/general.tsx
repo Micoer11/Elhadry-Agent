@@ -6,8 +6,14 @@ import { TimelineDetailControl } from "@/settings/timeline-detail"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ExtensionSettingsSections } from "@/runtime/extension/settings-page-view"
-import { type FollowUpBehavior, type WorkspaceDefaultDestination, useSettings } from "@/settings/model"
+import {
+  type FollowUpBehavior,
+  type TerminalPlacement,
+  type WorkspaceDefaultDestination,
+  useSettings,
+} from "@/settings/model"
 import { formatKeybind } from "@/shell/commands/command"
+import { useLayout } from "@/shell/state/layout"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createShellOptions, type ShellSettingsController } from "./controllers"
@@ -174,6 +180,58 @@ const SessionSizeSetting: Component = () => {
   )
 }
 
+const FileTreeSetting: Component = () => {
+  const language = useLanguage()
+  const settings = useSettings()
+  const layout = useLayout()
+
+  return (
+    <SettingsRow
+      title={language.t("settings.general.row.fileTree.title")}
+      description={language.t("settings.general.row.fileTree.description")}
+    >
+      <div data-action="settings-file-tree">
+        <Switch
+          checked={settings.general.showFileTree()}
+          onChange={(checked) => {
+            settings.general.setShowFileTree(checked)
+
+            if (checked) layout.fileTree.open()
+          }}
+        />
+      </div>
+    </SettingsRow>
+  )
+}
+
+const TerminalPlacementSetting: Component = () => {
+  const language = useLanguage()
+  const settings = useSettings()
+
+  const options = createMemo((): { value: TerminalPlacement; label: string }[] => [
+    { value: "side", label: language.t("settings.general.row.terminalPlacement.side") },
+    { value: "bottom", label: language.t("settings.general.row.terminalPlacement.bottom") },
+  ])
+
+  return (
+    <SettingsRow
+      title={language.t("settings.general.row.terminalPlacement.title")}
+      description={language.t("settings.general.row.terminalPlacement.description")}
+    >
+      <Select
+        data-action="settings-terminal-placement"
+        options={options()}
+        current={options().find((option) => option.value === settings.general.terminalPlacement())}
+        value={(option) => option.value}
+        label={(option) => option.label}
+        placement="bottom-end"
+        gutter={6}
+        onSelect={(option) => option && settings.general.setTerminalPlacement(option.value)}
+      />
+    </SettingsRow>
+  )
+}
+
 export const SettingsGeneral: Component = () => {
   const language = useLanguage()
   const platform = usePlatform()
@@ -205,7 +263,9 @@ export const SettingsGeneral: Component = () => {
         <AutoApprovePermissionsSetting />
 
         <FollowUpBehaviorSetting />
+        <TerminalPlacementSetting />
         <SessionSizeSetting />
+        <FileTreeSetting />
 
         <Show when={desktop()}>
           <SettingsRow

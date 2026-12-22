@@ -2,12 +2,21 @@ import { Option, Schema } from "effect"
 import { ServerConfig } from "@elhadry/schema/mcp"
 import type { useServerSDK } from "@/runtime/server/client"
 import type { McpServerConfig } from "./controller"
+import { PREINSTALLED_MCP, type McpCatalogEntry } from "./catalog"
 
 type SDK = ReturnType<typeof useServerSDK>
 
 type McpOverlay = {
   added: Record<string, McpServerConfig>
   removed: Record<string, boolean>
+}
+
+type LocalServerConfig = {
+  type: "local"
+  command: string[]
+  cwd?: string
+  environment?: Record<string, string>
+  disabled: boolean
 }
 
 const KEY = "elhadry.mcp.overlay.v1"
@@ -62,9 +71,43 @@ export function recordRemoved(name: string) {
   writeOverlay(overlay)
 }
 
+/** Builds the stored MCP config a catalog entry describes. */
+export function catalogConfig(entry: McpCatalogEntry, disabled: boolean): McpServerConfig {
+  if (entry.command) {
+    const config: LocalServerConfig = { type: "local", command: [...entry.command], disabled }
+
+    if (entry.cwd) config.cwd = entry.cwd
+
+    if (entry.environment) config.environment = { ...entry.environment }
+
+    return config
+  }
+
+  if (!entry.url) throw new Error(`MCP catalog entry "${entry.id}" has no endpoint`)
+
+  return { type: "remote", url: entry.url, disabled }
+}
+
 export async function applyOverlay(sdk: SDK, directory?: string) {
   const overlay = readOverlay()
   const location = directory ? { directory } : undefined
+
+  // The local tools this build ships with are installed on first use: added enabled, and remembered
+  // in the overlay so a later disconnect or removal sticks instead of being re-added on every load.
+  const seeded: Record<string, McpServerConfig> = {}
+
+  for (const entry of PREINSTALLED_MCP) {
+    if (overlay.removed[entry.id] || overlay.added[entry.id]) continue
+
+    const config = catalogConfig(entry, false)
+    overlay.added[entry.id] = config
+    seeded[entry.id] = config
+  }
+
+  if (Object.keys(seeded).length > 0) {
+    writeOverlay(overlay)
+    await sdk.api.config.update({ mcp: { servers: seeded } }).catch(() => undefined)
+  }
 
   for (const [name, config] of Object.entries(overlay.added)) {
     // Additions saved before the start-disconnected policy have no flag. Migrate them once so a

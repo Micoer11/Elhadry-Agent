@@ -24,15 +24,13 @@ type Polling = {
   attempt?: Authorization
 }
 
-// OpenCode Go and OpenCode Zen both bill through the OpenCode Console, so the
-// Console sign-in is the connection method for both providers.
+// The Elhadry Console integration signs in through an Elhadry Console account. Elhadry Go connects
+// as an ordinary provider through its own integration, so its models can be added separately.
 export const CONSOLE_INTEGRATION = "opencode"
 
-export const CONSOLE_PROVIDERS = new Set(["opencode", "opencode-go"])
-
-export function consoleIntegration(provider: string) {
-  return CONSOLE_PROVIDERS.has(provider) ? CONSOLE_INTEGRATION : provider
-}
+// Only the Console integration itself signs in through the Console account. Elhadry Go
+// connects as an ordinary provider through its own integration, so its models can be added.
+export const CONSOLE_PROVIDERS = new Set([CONSOLE_INTEGRATION])
 
 export function providerFormDefaults(fields: ProviderConnectMethod["form"]) {
   return (fields ?? []).reduce<FormAnswer>((answer, field) => {
@@ -58,8 +56,6 @@ export function providerFormDefaults(fields: ProviderConnectMethod["form"]) {
 
 export function createProviderConnectionController(options: {
   provider: () => string
-  /** Integration that stores API keys when it differs from the one that lists methods and runs OAuth. */
-  keyProvider?: () => string
   directory: () => string | undefined
   onComplete: () => void
   /** Skips auto-selecting a lone method; the caller starts it. */
@@ -523,7 +519,9 @@ export function createProviderConnectionController(options: {
     dispatch({ type: "auth.waiting", authorization: result.authorization })
     // Same as `elhadry auth login`: hand the user straight to the browser instead of
     // asking them to click a link and retype a code.
-    void open()
+    // Providers that own a dedicated login window (for example DeepSeek Account) open it themselves.
+
+    if (integration.latest?.metadata?.loginWindow !== true) void open()
 
     if (result.authorization.mode === "auto") void poll(result.authorization, generation)
   }
@@ -554,7 +552,7 @@ export function createProviderConnectionController(options: {
 
   const connectKey = async (key: string) => {
     await serverSDK.api.integration.connect.key({
-      integrationID: options.keyProvider?.() ?? options.provider(),
+      integrationID: options.provider(),
       location: location(),
       key,
       answer: store.formAnswer,

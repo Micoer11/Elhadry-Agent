@@ -8,6 +8,9 @@ import { getFilename, sameDirectory } from "@elhadry/util/path"
 import { useLanguage } from "@/runtime/i18n/language"
 import { WorkspaceSubmenu } from "@/workspaces/submenu"
 
+const workspaceItemClass =
+  "h-7 gap-2 rounded-[10px] px-2.5 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-base [font-family:var(--v2-font-family-sans)] data-[highlighted]:!bg-[var(--menu-hover)]"
+
 export function PromptWorkspaceSelector(props: {
   value: string
   projectRoot: string
@@ -140,11 +143,16 @@ export function PromptWorkspaceSelector(props: {
             />
           </Menu.Trigger>
           <Menu.Portal>
-            <Menu.Content class="w-[200px]">
+            <Menu.Content
+              data-menu-glass
+              class="w-[200px] overflow-hidden rounded-[22px] p-1 focus:outline-none"
+            >
               <Menu.Group>
-                <Menu.GroupLabel>{language.t("session.new.workspace.runIn")}</Menu.GroupLabel>
-                <Menu.Item onSelect={() => select("main")}>
-                  <Icon name="monitor" />
+                <Menu.GroupLabel class="h-7 select-none px-2.5 text-[11px] font-[530] leading-none tracking-[0.05px] text-v2-text-text-faint">
+                  {language.t("session.new.workspace.runIn")}
+                </Menu.GroupLabel>
+                <Menu.Item class={workspaceItemClass} onSelect={() => select("main")}>
+                  <Icon name="monitor" size="small" />
                   <Tooltip
                     placement="right"
                     openDelay={800}
@@ -152,14 +160,14 @@ export function PromptWorkspaceSelector(props: {
                     contentClass="max-w-[140px]"
                     class="min-w-0 flex-1"
                   >
-                    <span class="min-w-0 truncate">{language.t("session.new.workspace.local")}</span>
+                    <span class="min-w-0 flex-1 truncate leading-5">{language.t("session.new.workspace.local")}</span>
                   </Tooltip>
                   <Show when={selected() === "main"}>
                     <Icon name="check" size="small" class="shrink-0" />
                   </Show>
                 </Menu.Item>
-                <Menu.Item onSelect={() => select("create")}>
-                  <Icon name="plus" />
+                <Menu.Item class={workspaceItemClass} onSelect={() => select("create")}>
+                  <Icon name="plus" size="small" />
                   <Tooltip
                     placement="right"
                     openDelay={800}
@@ -167,7 +175,7 @@ export function PromptWorkspaceSelector(props: {
                     contentClass="max-w-[140px]"
                     class="min-w-0 flex-1"
                   >
-                    <span class="min-w-0 truncate">{language.t("workspace.new")}</span>
+                    <span class="min-w-0 flex-1 truncate leading-5">{language.t("workspace.new")}</span>
                   </Tooltip>
                   <Show when={selected() === "create"}>
                     <Icon name="check" size="small" class="shrink-0" />
@@ -175,7 +183,7 @@ export function PromptWorkspaceSelector(props: {
                 </Menu.Item>
               </Menu.Group>
               <Show when={props.workspaces.length > 0}>
-                <Menu.Separator class="h-[0.5px]" />
+                <Menu.Separator class="mx-1 my-1 h-[0.5px]" />
                 <WorkspaceSubmenu
                   directories={props.workspaces}
                   selected={selected()}
@@ -286,7 +294,7 @@ export function PromptWorkspaceSelector(props: {
                       {(branch) => (
                         <Menu.RadioItem
                           value={branch}
-                          class="h-7 gap-2 rounded-[10px] px-2.5 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-base [font-family:var(--v2-font-family-sans)] data-[highlighted]:!bg-[var(--menu-hover)]"
+                          class={workspaceItemClass}
                           closeOnSelect
                           onSelect={() => (pending = { type: "create", branch })}
                         >

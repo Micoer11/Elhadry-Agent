@@ -15,11 +15,13 @@ import {
   BusyError,
   CompactionConflictError,
   InboxConflictError,
+  ModelLockedError,
   NotFoundError,
   PromptConflictError,
   SyntheticConflictError,
 } from "./error.js"
 import { SessionEvent } from "./event.js"
+import { crossesModelLock } from "./model-lock.js"
 import { SessionExecution } from "./execution.js"
 import { SessionInbox } from "./inbox.js"
 import { SessionMessage } from "./message.js"
@@ -109,6 +111,12 @@ export const make = Effect.fn("Session.make")(function* () {
     input: { model: Model.Ref },
   ) {
     const session = yield* get(sessionID)
+    if (crossesModelLock(session.model, input.model))
+      return yield* new ModelLockedError({
+        sessionID,
+        from: session.model!.providerID,
+        to: input.model.providerID,
+      })
     if (
       session.model?.providerID === input.model.providerID &&
       session.model.id === input.model.id &&
@@ -370,7 +378,11 @@ export const make = Effect.fn("Session.make")(function* () {
   })
   const removeFiles = Effect.fn("Session.message.files.remove")(function* (
     sessionID: SessionSchema.ID,
-    input: { messageID: SessionMessage.ID; indexes: ReadonlyArray<number> },
+    input: {
+      messageID: SessionMessage.ID
+      indexes: ReadonlyArray<number>
+      references?: ReadonlyArray<number>
+    },
   ) {
     yield* get(sessionID)
     yield* SessionMessageEdit.removeFiles({ sessionID, ...input }).pipe(

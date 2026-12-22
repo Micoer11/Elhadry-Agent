@@ -3,6 +3,7 @@ import { SERVER, holdRoute, seed, sessionHref } from "../utils/app"
 import { openWithDirection } from "../utils/direction"
 import { mockOpenCodeServer } from "../utils/mock-server"
 import { fixture, installStressSessionTabs, mockStressTimeline, pageMessages } from "../utils/session-fixture"
+import { sidebarSessionRow } from "../utils/workspace"
 
 const cors = { "access-control-allow-origin": "*" }
 
@@ -32,8 +33,12 @@ for (const custom of [false, true]) {
       custom ? ["F8"] : mac ? ["⇧", "⌘", "Y"] : ["Ctrl", "Shift", "Y"],
     )
 
-    for (const id of [fixture.sourceID, fixture.targetID, fixture.sourceID]) {
-      await page.locator(`[data-titlebar-tab-link][href="${sessionHref(id)}"]`).click()
+    for (const [id, title] of [
+      [fixture.sourceID, fixture.expected.sourceTitle],
+      [fixture.targetID, fixture.expected.targetTitle],
+      [fixture.sourceID, fixture.expected.sourceTitle],
+    ] as const) {
+      await sidebarSessionRow(page, title).click()
       const messages = id === fixture.sourceID ? fixture.expected.sourceMessageIDs : fixture.expected.targetMessageIDs
       await expect(
         page.locator(`[data-timeline-row="UserMessage"][data-message-id="${messages.at(-1)}"]`),
@@ -67,7 +72,6 @@ test("summary disclosures import legacy settings and persist in extension storag
   await mockStressTimeline(page)
   await seed(page, {
     settings: {
-      appearance: { tabLayout: "vertical" },
       sessionSummary: { projectExpanded: false, serverExpanded: true },
     },
   })

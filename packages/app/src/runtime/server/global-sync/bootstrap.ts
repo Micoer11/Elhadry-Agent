@@ -31,7 +31,7 @@ function waitForPaint() {
 
     const timer = setTimeout(finish, 50)
 
-    if (typeof requestAnimationFrame !== "function") return
+    if (typeof requestAnimationFrame === "undefined") return
     requestAnimationFrame(() => {
       setTimeout(() => {
         clearTimeout(timer)
@@ -41,12 +41,8 @@ function waitForPaint() {
   })
 }
 
-function errors(list: PromiseSettledResult<unknown>[]) {
-  return list.filter((item): item is PromiseRejectedResult => item.status === "rejected").map((item) => item.reason)
-}
-
-function runAll(list: Array<() => Promise<unknown>>) {
-  return Promise.allSettled(list.map((item) => item()))
+function errors<Result>(list: PromiseSettledResult<Result>[]) {
+  return list.flatMap((item) => (item.status === "rejected" ? [item.reason] : []))
 }
 
 export const loadGlobalConfigQuery = (scope: ServerScope) =>
@@ -61,6 +57,8 @@ type ProjectApi = {
 }
 
 type LocationApi = { readonly get: (input?: LocationGetInput) => Promise<LocationGetOutput> }
+
+const EMPTY_PATH: Path = { state: "", config: "", worktree: "", directory: "", home: "" }
 
 // Metadata only. Worktree inventories load per project when a view shows it (see workspaces/inventory).
 export const loadProjectsQuery = (scope: ServerScope, projects: ProjectApi) =>
@@ -89,7 +87,6 @@ export async function bootstrapGlobal(input: {
 }) {
   const slow = [
     () => input.queryClient.fetchQuery(loadGlobalConfigQuery(input.scope)),
-    () => input.queryClient.fetchQuery(loadPathQuery(input.scope, null, input.serverAPI.location)),
     () =>
       input.queryClient.fetchQuery(loadProjectsQuery(input.scope, input.serverAPI.project)).then((data) =>
         input.setGlobalStore(
@@ -102,26 +99,50 @@ export async function bootstrapGlobal(input: {
           ),
         ),
       ),
+    () =>
+      input.queryClient
+        .fetchQuery(loadPathQuery(input.scope, null, input.serverAPI.location, input.serverAPI.project))
+        .catch(() => undefined),
   ]
 
-  await runAll(slow)
+  await Promise.allSettled(slow.map((task) => task()))
 }
 
 function projectID(directory: string, projects: Project[]) {
   return projects.find((project) => project.worktree === directory || project.sandboxes?.includes(directory))?.id
 }
 
-export const loadPathQuery = (scope: ServerScope, directory: string | null, api: LocationApi) =>
+export const loadPathQuery = (
+  scope: ServerScope,
+  directory: string | null,
+  api: LocationApi,
+  projects?: ProjectApi,
+) =>
   queryOptions<Path>({
     queryKey: [scope, directory, "path"],
-    queryFn: () =>
-      api.get(directory ? { location: { directory } } : undefined).then((location) => ({
+    queryFn: async () => {
+      let target = directory
+
+      // A bare location lookup resolves the server's working directory, which would register
+      // the process cwd as a project. Resolve the default project through the project list
+      // instead so a first open only ever shows the default project.
+      if (!target) {
+        const items = await projects?.list().catch(() => [])
+        target = items?.find((item) => !!item?.canonical)?.canonical ?? null
+      }
+
+      if (!target) return EMPTY_PATH
+
+      const location = await api.get({ location: { directory: target } })
+
+      return {
         state: "",
         config: "",
         worktree: location.project.directory,
         directory: location.directory,
         home: "",
-      })),
+      }
+    },
   })
 
 export async function bootstrapDirectory(input: {
@@ -163,7 +184,7 @@ export async function bootstrapDirectory(input: {
   ].filter((task): task is () => Promise<void> => !!task)
 
   await waitForPaint()
-  const slowErrs = errors(await runAll(slow))
+  const slowErrs = errors(await Promise.allSettled(slow.map((task) => task())))
 
   if (slowErrs.length > 0) {
     console.error("Failed to finish bootstrap instance", slowErrs[0])

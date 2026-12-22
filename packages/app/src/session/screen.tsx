@@ -14,6 +14,7 @@ import { createStore } from "solid-js/store"
 import { ResizeHandle } from "@elhadry/ui/resize-handle"
 import { Slot, type BackgroundTask, type MountedSession, type SessionScreen } from "@elhadry/gui-extensions/sdk"
 import { MessageTimeline } from "@/session/timeline/message-timeline"
+import { SelectionQuoteButton } from "@/session/timeline/selection-quote"
 import { ComposerDropzone } from "@/composer/dropzone"
 import { useSettings } from "@/settings/model"
 import type { SessionModel } from "@/session/model"
@@ -357,6 +358,12 @@ function SessionScreenContent(props: {
           </Match>
         </Switch>
       </div>
+
+      <SelectionQuoteButton
+        container={timeline.scroller}
+        available={() => !!session.identity.params.id && messagesReady() && !!composer.actions.timeline.quote}
+        onQuote={(text) => composer.actions.timeline.quote?.({ text })}
+      />
 
       <Show when={composer.active()} keyed>
         {(model) => (

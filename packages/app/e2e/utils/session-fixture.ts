@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test"
+import { Match } from "effect"
 import type { JsonValue, SessionMessageAssistant, SessionMessageInfo } from "@elhadry/client/promise"
 import { base64Encode } from "@elhadry/util/encode"
 import { createTwoFilesPatch } from "diff"
 import { SERVER, pageMessagesFrom } from "./app"
 import { mockOpenCodeServer, type MockServerConfig } from "./mock-server"
+import { sidebarProjectsStorage } from "./workspace"
 
 // A long stress transcript: source (12 turns, links a child), target (72 mixed turns), and child (4 turns).
 
@@ -51,9 +53,9 @@ type MessagePart =
       name: string
       state: {
         status: "completed"
-        input: Record<string, unknown>
+        input: Record<string, JsonValue>
         content: [{ type: "text"; text: string }]
-        metadata: Record<string, unknown>
+        metadata: Record<string, JsonValue>
       }
       time: { created: number; ran: number; completed: number }
     }
@@ -77,7 +79,7 @@ function id(prefix: string, value: number) {
   return `${prefix}_smoke_${String(value).padStart(4, "0")}`
 }
 
-function userMessage(_sessionID: string, index: number, textLength: number, diffs: unknown[] = []): SessionMessageInfo {
+function userMessage(_sessionID: string, index: number, textLength: number, diffs: JsonValue[] = []): SessionMessageInfo {
   const messageID = id("msg_user", index)
 
   return {
@@ -85,7 +87,7 @@ function userMessage(_sessionID: string, index: number, textLength: number, diff
     type: "user",
     time: { created: 1700000000000 + index * 10_000 },
     text: lorem(index, textLength),
-    metadata: diffs.length ? { diffs: diffs as JsonValue } : undefined,
+    metadata: diffs.length ? { diffs } : undefined,
   }
 }
 
@@ -110,6 +112,14 @@ function assistantMessage(
   }
 }
 
+function reasoningTime(time: { start: number; end?: number } | undefined) {
+  if (!time) return undefined
+
+  if (time.end === undefined) return { created: time.start }
+
+  return { created: time.start, completed: time.end }
+}
+
 function messageContent(part: MessagePart): SessionMessageAssistant["content"][number] {
   if (part.type === "text") return { type: "text", text: part.text ?? "" }
 
@@ -117,9 +127,7 @@ function messageContent(part: MessagePart): SessionMessageAssistant["content"][n
     return {
       type: "reasoning",
       text: part.text ?? "",
-      time: part.time
-        ? { created: part.time.start, ...(part.time.end === undefined ? {} : { completed: part.time.end }) }
-        : undefined,
+      time: reasoningTime(part.time),
     }
 
   return {
@@ -129,9 +137,9 @@ function messageContent(part: MessagePart): SessionMessageAssistant["content"][n
     time: part.time,
     state: {
       status: "completed",
-      input: part.state.input as Record<string, JsonValue>,
+      input: part.state.input,
       content: part.state.content,
-      metadata: part.state.metadata as Record<string, JsonValue>,
+      metadata: part.state.metadata,
     },
   }
 }
@@ -164,9 +172,9 @@ function toolPart(
   index: number,
   partIndex: number,
   tool: string,
-  input: Record<string, unknown>,
+  input: Record<string, JsonValue>,
   outputLength = 160,
-  metadataOverride?: Record<string, unknown>,
+  metadataOverride?: Record<string, JsonValue>,
 ): MessagePart {
   const metadata =
     metadataOverride ??
@@ -216,18 +224,23 @@ function fileDiff(file: string, seed: number) {
   const lines = seed % 12 === 0 ? 300 : seed % 8 === 0 ? 2 : 38
   const before = code(seed, lines, seed % 10 === 0 ? 280 : 32)
 
-  const after =
-    lines === 2
-      ? before.replace("value1", "updatedValue1")
-      : lines === 300
-        ? code(seed + 1, lines, seed % 10 === 0 ? 280 : 32)
-        : before.replace("value4", "updatedValue4").replace("value20", "updatedValue20")
+  const after = Match.value(lines).pipe(
+    Match.when(2, () => before.replace("value1", "updatedValue1")),
+    Match.when(300, () => code(seed + 1, lines, seed % 10 === 0 ? 280 : 32)),
+    Match.orElse(() => before.replace("value4", "updatedValue4").replace("value20", "updatedValue20")),
+  )
+
+  const changed = Match.value(lines).pipe(
+    Match.when(300, () => 300),
+    Match.when(2, () => 1),
+    Match.orElse(() => 2),
+  )
 
   return {
     file,
     status: "modified" as const,
-    additions: lines === 300 ? 300 : lines === 2 ? 1 : 2,
-    deletions: lines === 300 ? 300 : lines === 2 ? 1 : 2,
+    additions: changed,
+    deletions: changed,
     patch: createTwoFilesPatch(`a/${file}`, `b/${file}`, before, after),
   }
 }
@@ -327,11 +340,11 @@ const childMessages = Array.from({ length: 4 }, (_, index) => [
   assistantMessage(childID, index + 2000, id("msg_user", index + 2000), [textPart(index + 2000, 0, 240)]),
 ]).flat()
 
-const messages: Record<string, SessionMessageInfo[]> = {
+const messages = {
   [sourceID]: sourceMessages,
   [targetID]: targetMessages,
   [childID]: childMessages,
-}
+} satisfies Record<string, SessionMessageInfo[]>
 
 export const fixture = {
   directory,
@@ -446,8 +459,9 @@ export function mockStressTimeline(page: Page, input: Partial<MockServerConfig> 
 
 // Rewritten on every page load, unlike `seed`.
 export async function installStressSessionTabs(page: Page, input?: { draftID?: string; sessionIDs?: string[] }) {
+  const sidebar = sidebarProjectsStorage([fixture.directory])["elhadry.window.browser.dat:sidebar-projects"]
   await page.addInitScript(
-    ({ directory, sessionIDs, dirBase64, server, draftID }) => {
+    ({ directory, sessionIDs, dirBase64, server, draftID, sidebar }) => {
       localStorage.setItem(
         "elhadry.global.dat:server",
         JSON.stringify({
@@ -467,6 +481,7 @@ export async function installStressSessionTabs(page: Page, input?: { draftID?: s
           ...(draftID ? [{ type: "draft", draftID, server, directory }] : []),
         ]),
       )
+      localStorage.setItem("elhadry.window.browser.dat:sidebar-projects", JSON.stringify(sidebar))
     },
     {
       directory: fixture.directory,
@@ -474,6 +489,7 @@ export async function installStressSessionTabs(page: Page, input?: { draftID?: s
       dirBase64: base64Encode(fixture.directory),
       server: SERVER,
       draftID: input?.draftID,
+      sidebar,
     },
   )
 }

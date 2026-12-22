@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test"
-import { provider, sessionHref } from "../utils/app"
+import { draftHref, provider, seed, sessionHref } from "../utils/app"
 import { mockOpenCodeServer } from "../utils/mock-server"
 import { expectAppVisible } from "../utils/waits"
 import { openSession } from "../utils/workspace"
 
 const directory = "C:/OpenCode/NewProject"
+
+const draftID = "draft_model_selection"
 
 test("creates a session in a new project and selects its model", async ({ page }) => {
   // An empty draft must remain usable when the file viewer is unavailable.
@@ -37,7 +39,7 @@ test("creates a session in a new project and selects its model", async ({ page }
         },
         {
           id: "opencode-go",
-          name: "OpenCode Go",
+          name: "Elhadry Go",
           models: {
             "go-model-1": {
               id: "go-model-1",
@@ -56,11 +58,11 @@ test("creates a session in a new project and selects its model", async ({ page }
     // Listings are requested by absolute path and returned relative to the stable Location.
     fileList: (path) => (path === "C:/OpenCode" ? [{ path: "./", type: "directory", ignored: false }] : []),
   })
-  await page.addInitScript(() => {
-    localStorage.setItem("elhadry.global.dat:server", JSON.stringify({ projects: { local: [] } }))
-    localStorage.setItem(
-      "elhadry.global.dat:model",
-      JSON.stringify({
+  await seed(page, {
+    projects: { local: [] },
+    tabs: [{ draft: draftID, directory }],
+    storage: {
+      "elhadry.global.dat:model": JSON.stringify({
         user: [
           { providerID: "opencode", modelID: "free-model", visibility: "show" },
           { providerID: "opencode-go", modelID: "go-model-1", visibility: "show" },
@@ -68,12 +70,13 @@ test("creates a session in a new project and selects its model", async ({ page }
         recent: [{ providerID: "opencode-go", modelID: "go-model-1" }],
         variant: {},
       }),
-    )
+    },
   })
 
-  await page.goto("/")
-  const addProject = page.locator('[data-action="home-add-project-row"]')
+  await page.goto(draftHref(draftID))
+  const addProject = page.locator('[data-action="prompt-project"]')
   await expectAppVisible(addProject)
+  await expect(addProject).toHaveText("New project")
   await addProject.click()
   const picker = page.getByRole("dialog", { name: "Open project", exact: true })
   await expect(picker.getByRole("combobox")).toHaveValue("C:\\OpenCode\\NewProject")
@@ -96,8 +99,8 @@ test("creates a session in a new project and selects its model", async ({ page }
   await selectFolder.click()
   await expect(picker).toBeHidden()
 
-  await page.locator('[data-action="home-new-session"]').click()
   await expectAppVisible(page.locator('[data-component="composer"]'))
+  await expect(page.locator('[data-action="prompt-project"]').filter({ hasText: "NewProject" })).toBeVisible()
 
   const modelControl = page.locator('[data-action="composer-model"]')
   await expect(modelControl).toContainText("Go Model 1")
@@ -140,13 +143,20 @@ test("restores each existing session's model and variant when switching tabs", a
   const composer = page.locator('[data-component="composer"]')
   const modelControl = composer.locator('[data-action="composer-model"]')
   const variant = composer.getByRole("button", { name: "Choose model variant", exact: true })
+  const toggle = page.locator('[data-action="sidebar-project-toggle"]')
+
+  const row = (title: string) =>
+    page.locator('[data-action="sidebar-project-session"]').filter({ hasText: title })
+
   await expect(modelControl).toHaveText("Model A")
   await expect(variant).toHaveText("balanced")
   await variant.click()
   await page.getByRole("menuitemradio", { name: "high", exact: true }).click()
   await expect(variant).toHaveText("high")
 
-  await page.locator(`[data-titlebar-tab-link][href="${hrefB}"]`).click()
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  await row("Model B").click()
   await expect(page).toHaveURL(hrefB)
   await expect(modelControl).toHaveText("Model B")
   await expect(variant).toHaveText("balanced")
@@ -155,12 +165,12 @@ test("restores each existing session's model and variant when switching tabs", a
   await expect(variant).toHaveText("high")
 
   // A new draft starts from the current session's non-default model and chosen variant.
-  await page.getByRole("button", { name: "New session", exact: true }).click()
+  await page.locator('[data-action="sidebar-new-session"]').click()
   await expect(page).toHaveURL(/\/new-session\?draftId=/)
   await expect(modelControl).toHaveText("Model B")
   await expect(variant).toHaveText("high")
 
-  await page.locator(`[data-titlebar-tab-link][href="${hrefA}"]`).click()
+  await row("Model A").click()
   await expect(page).toHaveURL(hrefA)
   await expect(modelControl).toHaveText("Model A")
   await expect(variant).toHaveText("high")

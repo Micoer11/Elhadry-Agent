@@ -58,6 +58,14 @@
         object-fit: contain;
         border-radius: var(--radius-md);
       }
+
+      [data-slot="image-preview-video"] {
+        display: block;
+        max-width: 100%;
+        max-height: calc(90vh - 100px);
+        border-radius: var(--radius-md);
+        background: #000;
+      }
     }
   }
 }

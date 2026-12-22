@@ -21,6 +21,7 @@ import { Job } from "@elhadry/core/job"
 import { KV } from "@elhadry/core/kv"
 import { Location } from "@elhadry/core/location"
 import { Mcp } from "@elhadry/core/mcp/index"
+import { ModelsDev } from "@elhadry/core/models-dev"
 import { Model } from "@elhadry/core/model"
 import { Npm } from "@elhadry/util/npm"
 import { Plugin } from "@elhadry/core/plugin"
@@ -107,6 +108,7 @@ export const makePluginTestLayer = (permission = permissionLayer, generate = gen
       AISDK.node,
       Provider.node,
       Model.node,
+      ModelsDev.node,
       Command.node,
       Integration.node,
       Job.node,

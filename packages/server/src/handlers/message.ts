@@ -107,6 +107,7 @@ export const MessageHandler = HttpApiBuilder.group(Api, "server.message", (handl
               sessionID: ctx.params.sessionID,
               messageID: ctx.params.messageID,
               indexes: ctx.payload.indexes,
+              references: ctx.payload.references,
             })
             .pipe(
               Effect.catchTag("Session.NotFoundError", missingSession),

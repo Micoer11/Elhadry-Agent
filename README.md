@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="packages/desktop/app-icon.png" width="112" alt="Elhadry Agent" />
+  <img src="docs/app-icon.png" width="112" alt="Elhadry Agent" />
 </p>
 
 <h1 align="center">Elhadry Agent</h1>
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>Current release: 1.1.0</strong> · Windows 10/11
+  <strong>Current release: 2.0.0</strong> · Windows 10/11
 </p>
 
 <p align="center">
@@ -29,6 +29,63 @@ The app is built for people who want their own tools and models instead of a
 locked cloud workspace. Projects, sessions, and settings stay on your machine.
 Model requests go only to the provider you choose.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/home.png" alt="Elhadry Agent home screen with the unified sidebar" />
+      <br />
+      <sub>Home and unified sidebar</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/session-context.png" alt="Arabic session view with the redesigned context tab" />
+      <br />
+      <sub>Session and the redesigned context tab</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/session-details.png" alt="Session details popover and workspace menu" />
+      <br />
+      <sub>Session details and workspace menu</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/providers.png" alt="Provider settings with account management" />
+      <br />
+      <sub>Providers and account management</sub>
+    </td>
+  </tr>
+</table>
+
+## What's new in 2.0.0
+
+- **New branding and a cleaner shell.** A new application icon with soft rounded
+  corners, a calmer dark interface, and a unified sidebar that brings projects,
+  sessions, scheduled tasks, and connections together. Settings and session
+  panels were restyled, and the conversations sidebar folds away while Settings
+  is open.
+- **Arabic-first experience.** An expanded Arabic interface with right-to-left
+  layout, a first-launch language picker, localized provider settings and
+  context details, and corrected RTL alignment for message metadata and menus.
+- **DeepSeek Account provider.** Sign in with a DeepSeek account from the app,
+  keep several accounts on hand, use DeepSeek Flash, get clear notices when a
+  login or verification is needed, and keep each DeepSeek conversation locked to
+  its provider so its context stays consistent.
+- **A smarter composer.** Switch between Build, Plan, and Ask modes, pick the
+  model's reasoning effort, search models, dictate messages by voice, attach
+  images and videos with full previews, and check context usage while writing.
+- **Redesigned context tab.** Session details, usage and token statistics, and
+  raw messages now live on one frameless page in a calm neutral palette.
+- **Better providers and connections.** Sign in to OpenCode Go and OpenCode
+  Console, refresh model lists, browse connected and popular provider sections,
+  rename or remove custom providers, switch accounts, and explore an expanded
+  MCP connections catalog with entries for local tools such as Windows-MCP,
+  Chrome, Blender, and Playwright.
+- **Everyday improvements.** Quote selected text in a reply, pin sessions,
+  create files and folders from the file explorer menu, keep reasoning collapsed
+  by default, and use a cleaner details popover and settings scrollbar.
+
 ## What it does
 
 - **Understands your project.** Search across files, follow references, read
@@ -38,7 +95,8 @@ Model requests go only to the provider you choose.
 - **Keeps work moving.** Move a long session to the background, or run parallel
   sessions in separate git worktrees without touching your main checkout.
 - **Gives you model choice.** Connect your own keys for Anthropic, OpenAI,
-  Google, OpenRouter, and other providers, or use free models when available.
+  Google, OpenRouter, OpenCode, and other providers, sign in with a DeepSeek
+  account, or use free models when available.
 - **Extends with your workflow.** Add skills, plugins, custom commands, and MCP
   servers. The same agent can work in the desktop app or in a terminal.
 - **Stays local by default.** Your project files and history live on your

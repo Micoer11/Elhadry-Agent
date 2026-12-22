@@ -3,6 +3,7 @@ import { For, onMount, type JSX } from "solid-js"
 import { Menu } from "@elhadry/ui/menu"
 import { Icon } from "@elhadry/ui/icon"
 import { IconButton } from "@elhadry/ui/icon-button"
+import { Tooltip } from "@elhadry/ui/tooltip"
 
 import { matchKeybind, parseKeybind, useCommand } from "@/shell/commands/command"
 import {
@@ -106,21 +107,24 @@ export function WindowsAppMenu(props: {
   })
 
   return (
-    <Menu appearance="standard" gutter={4} modal={false} placement="bottom-start">
-      <div
-        data-component="desktop-icon-button"
-        class="flex h-7 w-9 shrink-0 items-center justify-center rounded-[6px] px-1"
-      >
-        <Menu.Trigger
-          as={IconButton}
-          variant="ghost-muted"
-          size="large"
-          icon={<Icon name="menu" />}
-          aria-label={language.t("desktop.menu.ariaLabel")}
-          onPointerDown={rememberFocus}
-          onKeyDown={rememberFocus}
-        />
-      </div>
+    <Menu gutter={4} modal={false} placement="bottom-start">
+      <Tooltip placement="bottom" value={language.t("titlebar.menu")} class="shrink-0 [app-region:no-drag]">
+        <div
+          data-component="desktop-icon-button"
+          class="flex h-9 w-10 shrink-0 items-center justify-center rounded-[8px]"
+        >
+          <Menu.Trigger
+            as={IconButton}
+            variant="ghost-muted"
+            size="large"
+            class="!size-9 !text-v2-text-text-contrast hover:!text-white"
+            icon={<Icon name="menu" size="large" />}
+            aria-label={language.t("desktop.menu.ariaLabel")}
+            onPointerDown={rememberFocus}
+            onKeyDown={rememberFocus}
+          />
+        </div>
+      </Tooltip>
       <Menu.Portal>
         <Menu.Content class="desktop-app-menu">
           <Menu.Group>

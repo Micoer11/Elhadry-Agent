@@ -1,5 +1,5 @@
 import { beforeAll, expect, mock, setSystemTime, test, vi } from "bun:test"
-import { createEffect, createRoot } from "solid-js"
+import { createEffect, createRoot, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { OpenCodeEvent } from "@elhadry/client/promise"
 import type { ServerConnection } from "@/runtime/server/registry"
@@ -12,6 +12,49 @@ const server = "local\nhttp://localhost:4096" as ServerConnection.Key
 const session = { id: "session-1", title: "Test session", location: { directory: "/project" } }
 
 const alerts: string[] = []
+
+const toasts: Array<{
+  title?: string
+  description?: string
+  variant?: string
+  persistent?: boolean
+  actions?: Array<{ label?: string; onClick: "dismiss" | (() => void) }>
+}> = []
+
+const opened: Array<{ via: "browser" | "external"; url: string }> = []
+
+const soundIds: string[] = []
+
+const reloginSelections: Array<string | undefined> = []
+
+const dialogShows: Array<() => JSX.Element> = []
+
+const platformState = { browserResult: true }
+
+const settingsState = {
+  agentEnabled: false,
+  agent: "bip-bop-05",
+  errorsEnabled: false,
+  errors: "staplebops-04",
+  agentNotifications: true,
+  errorsNotifications: true,
+}
+
+const resetMocks = () => {
+  alerts.length = 0
+  toasts.length = 0
+  opened.length = 0
+  soundIds.length = 0
+  reloginSelections.length = 0
+  dialogShows.length = 0
+  platformState.browserResult = true
+  settingsState.agentEnabled = false
+  settingsState.agent = "bip-bop-05"
+  settingsState.errorsEnabled = false
+  settingsState.errors = "staplebops-04"
+  settingsState.agentNotifications = true
+  settingsState.errorsNotifications = true
+}
 
 const tabs = { store: new Array<Tab>() }
 
@@ -30,6 +73,9 @@ beforeAll(async () => {
     settings: await import("@/settings/model"),
     language: await import("@/runtime/i18n/language"),
     tabs: await import("@/shell/tabs/tabs"),
+    dialog: await import("@elhadry/ui/context/dialog"),
+    toast: await import("@/shell/notifications/toast"),
+    sound: await import("@/shell/notifications/sound"),
   }
 
   mock.module("@/runtime/platform/platform", () => ({
@@ -39,13 +85,29 @@ beforeAll(async () => {
       notify: async (title: string) => {
         alerts.push(title)
       },
+      openExternal: (url: string) => {
+        opened.push({ via: "external", url })
+      },
+      openBrowser: async (url: string) => {
+        opened.push({ via: "browser", url })
+
+        return platformState.browserResult
+      },
     }),
   }))
   mock.module("@/settings/model", () => ({
     ...real.settings,
     useSettings: () => ({
-      sounds: { agentEnabled: () => false, errorsEnabled: () => false },
-      notifications: { agent: () => true, errors: () => true },
+      sounds: {
+        agentEnabled: () => settingsState.agentEnabled,
+        agent: () => settingsState.agent,
+        errorsEnabled: () => settingsState.errorsEnabled,
+        errors: () => settingsState.errors,
+      },
+      notifications: {
+        agent: () => settingsState.agentNotifications,
+        errors: () => settingsState.errorsNotifications,
+      },
     }),
   }))
   mock.module("@/runtime/i18n/language", () => ({
@@ -53,6 +115,39 @@ beforeAll(async () => {
     useLanguage: () => ({ t: (key: string) => key }),
   }))
   mock.module("@/shell/tabs/tabs", () => ({ ...real.tabs, useTabs: () => tabs }))
+  mock.module("@elhadry/ui/context/dialog", () => ({
+    ...real.dialog,
+    useDialog: () => ({
+      active: undefined,
+      show: (element: () => JSX.Element) => {
+        dialogShows.push(element)
+      },
+      push: () => {},
+      close: () => {},
+    }),
+  }))
+  mock.module("@/shell/notifications/toast", () => ({
+    ...real.toast,
+    showToast: (options: (typeof toasts)[number]) => {
+      toasts.push(options)
+    },
+  }))
+  mock.module("@/shell/notifications/sound", () => ({
+    ...real.sound,
+    playSoundById: (id: string) => {
+      soundIds.push(id)
+    },
+  }))
+  mock.module("@/providers/connect/dialog", () => ({
+    useProviderConnectController: () => ({
+      selected: () => undefined,
+      select: (provider?: string) => {
+        reloginSelections.push(provider)
+      },
+      reset() {},
+    }),
+    DialogConnectProvider: () => null,
+  }))
   createServerNotificationState = (await import("@/shell/notifications/notification")).createServerNotificationState
 })
 
@@ -98,6 +193,149 @@ test.each([
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(alerts).toEqual([title])
   dispose()
+})
+
+function failureHarness() {
+  const listeners = new Array<(event: OpenCodeEvent) => void>()
+  const soundRuns: string[] = []
+  const systemRuns: string[] = []
+
+  const dispose = createRoot((dispose) => {
+    createState({
+      sdk: {
+        scope: ServerScope.local,
+        event: {
+          listen: (listener: (event: OpenCodeEvent) => void) => {
+            listeners.push(listener)
+
+            return () => {}
+          },
+        },
+      },
+      data: { session: { get: () => session } },
+      coordinator: {
+        sound: async (id: string, fn: () => Promise<void>) => {
+          soundRuns.push(id)
+          await fn()
+        },
+        system: async (id: string, fn: () => Promise<void>) => {
+          systemRuns.push(id)
+          await fn()
+        },
+      },
+    })
+
+    return dispose
+  })
+
+  return {
+    soundRuns,
+    systemRuns,
+    emit(id: string, message: string) {
+      listeners.forEach((listener) =>
+        // SAFETY: the notification state reads only the type, id and session of execution events.
+        listener({
+          type: "session.execution.failed",
+          id,
+          data: { sessionID: session.id, error: { type: "api", message } },
+        } as never),
+      )
+    },
+    dispose,
+  }
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+test("captcha failures play the finish sound, show a notice and open the manual browser", async () => {
+  resetMocks()
+  settingsState.agentEnabled = true
+  settingsState.agent = "yup-01"
+  tabs.store = []
+  const harness = failureHarness()
+
+  harness.emit("event-captcha", "DEEPSEEK_CAPTCHA_REQUIRED: verification required")
+  await settle()
+
+  expect(toasts).toHaveLength(1)
+  expect(toasts[0]).toMatchObject({
+    title: "deepseek.captcha.title",
+    description: "deepseek.captcha.description",
+    variant: "error",
+    persistent: true,
+  })
+  expect(toasts[0].actions?.map((action) => action.label)).toEqual([
+    "deepseek.captcha.openBrowser",
+    "common.dismiss",
+  ])
+  expect(harness.soundRuns).toEqual([`${server}\0event-captcha`])
+  expect(soundIds).toEqual(["yup-01"])
+  expect(harness.systemRuns).toEqual([])
+  expect(alerts).toEqual([])
+
+  const action = toasts[0].actions?.find((entry) => entry.label === "deepseek.captcha.openBrowser")
+
+  if (!action || action.onClick === "dismiss") throw new Error("missing browser action")
+  action.onClick()
+  await settle()
+  expect(opened).toEqual([{ via: "browser", url: "https://chat.deepseek.com" }])
+  harness.dispose()
+})
+
+test("captcha failures stay silent when the finish sound is disabled and fall back to the external browser", async () => {
+  resetMocks()
+  platformState.browserResult = false
+  tabs.store = []
+  const harness = failureHarness()
+
+  harness.emit("event-captcha-2", "DEEPSEEK_CAPTCHA_REQUIRED")
+  await settle()
+
+  expect(harness.soundRuns).toEqual([])
+  expect(soundIds).toEqual([])
+  expect(alerts).toEqual([])
+
+  const action = toasts[0].actions?.find((entry) => entry.label === "deepseek.captcha.openBrowser")
+
+  if (!action || action.onClick === "dismiss") throw new Error("missing browser action")
+  action.onClick()
+  await settle()
+  expect(opened).toEqual([
+    { via: "browser", url: "https://chat.deepseek.com" },
+    { via: "external", url: "https://chat.deepseek.com" },
+  ])
+  harness.dispose()
+})
+
+test("login failures show a persistent relogin notice that opens the DeepSeek Account connection dialog", async () => {
+  resetMocks()
+  tabs.store = []
+  const harness = failureHarness()
+
+  harness.emit("event-login", "DEEPSEEK_LOGIN_REQUIRED: token expired")
+  await settle()
+
+  expect(toasts).toHaveLength(1)
+  expect(toasts[0]).toMatchObject({
+    title: "deepseek.login.title",
+    description: "deepseek.login.description",
+    variant: "error",
+    persistent: true,
+  })
+  expect(toasts[0].actions?.map((action) => action.label)).toEqual(["deepseek.login.relogin", "common.dismiss"])
+  expect(harness.soundRuns).toEqual([])
+  expect(harness.systemRuns).toEqual([])
+  expect(alerts).toEqual([])
+
+  const action = toasts[0].actions?.find((entry) => entry.label === "deepseek.login.relogin")
+
+  if (!action || action.onClick === "dismiss") throw new Error("missing relogin action")
+  action.onClick()
+  await settle()
+  await settle()
+  expect(reloginSelections).toEqual(["deepseek-account"])
+  expect(dialogShows).toHaveLength(1)
+  harness.dispose()
 })
 
 test("unread state and viewing follow the server's idle and viewed watermarks", async () => {
@@ -187,7 +425,7 @@ test("unread state and viewing follow the server's idle and viewed watermarks", 
 })
 
 test("unread state honours the old local list until its viewed state is carried to the server, then deletes it", async () => {
-  const key = "opencode.global.dat:notification"
+  const key = "elhadry.global.dat:notification"
   const lists: unknown[] = []
   const views: { sessionID: string; idle: number }[] = []
   const failures = { remaining: 1 }

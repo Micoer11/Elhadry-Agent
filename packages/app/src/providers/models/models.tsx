@@ -1,5 +1,5 @@
 import { type Accessor, createMemo } from "solid-js"
-import { filter, firstBy, flat, groupBy, mapValues, pipe, uniqueBy, values } from "remeda"
+import { uniqueBy } from "remeda"
 import { createSimpleContext } from "@elhadry/ui/context"
 import { useProviders } from "@/providers/catalog/providers"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -9,9 +9,6 @@ export type ModelKey = { providerID: string; modelID: string }
 type Visibility = "show" | "hide"
 
 const RECENT_LIMIT = 5
-
-// luxon's diffNow().as("months") used an average month; keep the same window.
-const sixMonths = 6 * 30.436875 * 24 * 60 * 60 * 1000
 
 function modelKey(model: ModelKey) {
   return `${model.providerID}:${model.modelID}`
@@ -35,46 +32,6 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
       })),
     ),
   )
-
-  // Release dates as epoch ms; an unparseable date is NaN and never counts as recent.
-  const release = createMemo(
-    () =>
-      new Map(
-        available().map(
-          (model) => [modelKey({ providerID: model.provider.id, modelID: model.id }), Date.parse(model.release_date)] as const,
-        ),
-      ),
-  )
-
-  const latest = createMemo(() =>
-    pipe(
-      available(),
-      filter((x) => {
-        const released = release().get(modelKey({ providerID: x.provider.id, modelID: x.id })) ?? NaN
-
-        return Math.abs(Date.now() - released) < sixMonths
-      }),
-      groupBy((x) => x.provider.id),
-      mapValues((models) =>
-        pipe(
-          models,
-          // A free model shares its family and release date with its paid twin, so group them apart.
-          groupBy((x) => `${x.family}:${isFreeModel(x)}`),
-          values(),
-          (groups) =>
-            groups.flatMap((g) => {
-              const first = firstBy(g, [(x) => x.release_date, "desc"])
-
-              return first ? [{ modelID: first.id, providerID: first.provider.id }] : []
-            }),
-        ),
-      ),
-      values(),
-      flat(),
-    ),
-  )
-
-  const latestSet = createMemo(() => new Set(latest().map((x) => modelKey(x))))
 
   const visibility = createMemo(() => {
     const map = new Map<string, Visibility>()
@@ -107,21 +64,9 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
   }
 
   const visible = (model: ModelKey) => {
-    const key = modelKey(model)
-    const state = visibility().get(key)
-
-    if (state === "hide") return false
-
-    if (state === "show") return true
-
-    // The bundled free provider stays listed until the user hides a model, so newly discovered
-    // free models appear without another explicit choice.
-    if (model.providerID === "elhadry-free") return true
-
-    if (latestSet().has(key)) return true
-
-    // Models without a parseable release date stay visible.
-    return !Number.isFinite(release().get(key) ?? NaN)
+    // Every model starts enabled, including models of providers and custom providers added later.
+    // The picker hides only models the user explicitly disabled.
+    return visibility().get(modelKey(model)) !== "hide"
   }
 
   const setVisibility = (model: ModelKey, state: boolean) => {

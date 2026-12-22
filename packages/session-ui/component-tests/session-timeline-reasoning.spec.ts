@@ -23,16 +23,13 @@ for (const mode of ["hidden", "compact", "full"] as const) {
 
       const trigger = part.getByRole("button")
       const body = part.getByText("I will inspect the timeline before changing its state.", { exact: true })
-      await expect(trigger).toHaveAttribute("aria-expanded", String(mode === "full"))
+      await expect(trigger).toHaveAttribute("aria-expanded", "false")
       await expect(part.locator('[data-component="text-shimmer"]')).toHaveAttribute("data-active", "true")
+      await expect(body).toBeHidden()
 
-      if (mode === "compact") {
-        await expect(trigger).toContainText("Inspecting stability")
-        await expect(body).toBeHidden()
-        await trigger.click()
-        await expect(trigger).toHaveAttribute("aria-expanded", "true")
-      }
-
+      if (mode === "compact") await expect(trigger).toContainText("Inspecting stability")
+      await trigger.click()
+      await expect(trigger).toHaveAttribute("aria-expanded", "true")
       await expect(body).toBeVisible()
       await trigger.click()
       await expect(trigger).toHaveAttribute("aria-expanded", "false")
@@ -83,14 +80,14 @@ for (const mode of ["hidden", "compact", "full"] as const) {
       await expect(thoughtTitle).toHaveCSS("font-size", "13px")
       await expect(thoughtTitle).toHaveCSS("line-height", "16px")
       await expect(thought.locator('[data-slot="basic-tool-tool-subtitle"]')).toHaveText("7s")
-      await expect(thought).toHaveAttribute("aria-expanded", String(mode === "full"))
+      await expect(thought).toHaveAttribute("aria-expanded", "false")
       await expect(thought).not.toContainText("Inspecting stability")
       await expect(part.locator('[data-component="text-shimmer"]')).toHaveAttribute("data-active", "false")
-
-      if (mode === "compact") await thought.click()
-      await expect(
-        part.getByText("I will inspect the timeline before changing its state.", { exact: true }),
-      ).toBeVisible()
+      const body = part.getByText("I will inspect the timeline before changing its state.", { exact: true })
+      await expect(body).toBeHidden()
+      await thought.click()
+      await expect(thought).toHaveAttribute("aria-expanded", "true")
+      await expect(body).toBeVisible()
     })
   }
 }

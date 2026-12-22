@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { REMOTE_SERVER, SERVER, expectPath, project, seed, session, sessionHref, type TabSeed } from "../utils/app"
 import { mockServers, type MockServerConfig } from "../utils/mock-server"
 import { expectSessionTitle } from "../utils/waits"
+import { sidebarProjectsStorage, sidebarSessionRow } from "../utils/workspace"
 
 const directoryA = "C:/server-a"
 
@@ -65,7 +66,15 @@ async function setup(page: Page, input: { tabs: TabSeed[]; a?: Partial<MockServe
     [REMOTE_SERVER]: config(REMOTE_SERVER, "Server B", directoryB, [sessionB]),
   })
 
-  await seed(page, { servers: [REMOTE_SERVER], tabs: input.tabs })
+  const expanded = sidebarProjectsStorage([directoryA, directoryB])["elhadry.window.browser.dat:sidebar-projects"]
+  await seed(page, {
+    servers: [REMOTE_SERVER],
+    tabs: input.tabs,
+    storage: {
+      "elhadry.window.browser.dat:sidebar-projects": expanded,
+      "opencode.window.browser.dat:sidebar-projects": expanded,
+    },
+  })
 
   const listed = (origin: string, directory: string) =>
     expect
@@ -118,7 +127,7 @@ test("settings opened from a remote session sweep every server and keep the remo
   await view.enableAutoAccept()
   const settings = page.getByTestId("settings-screen")
   await expect(page).toHaveURL("/settings")
-  await expect(page.locator('[data-titlebar-tab][data-active="true"]')).toHaveCount(0)
+  await expect(page.locator('[data-action="sidebar-project-session"][data-active="true"]')).toHaveCount(0)
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(settings.getByRole("tab", { name: "Models", exact: true })).toHaveCount(0)
   await view.listed(REMOTE_SERVER, directoryB)
@@ -140,7 +149,7 @@ test("settings opened from a remote session sweep every server and keep the remo
   await settings.getByRole("button", { name: "Back to app" }).click()
   await expect(settings).toBeHidden()
   await expectPath(page, sessionHref(sessionB.id, REMOTE_SERVER))
-  await expect(page.locator('[data-titlebar-tab][data-active="true"]')).toContainText(sessionB.title)
+  await expect(page.locator('[data-action="sidebar-project-session"][data-active="true"]')).toContainText(sessionB.title)
   await page.keyboard.press("Control+]")
   await expect(page).toHaveURL("/settings")
   await expect(settings.getByRole("tab", { name: "Preferences", exact: true })).toHaveAttribute("aria-selected", "true")
@@ -157,7 +166,7 @@ test("auto-accept responds for an unfocused server session and its child", async
   await view.listed(SERVER, directoryA)
   await page.keyboard.press("Escape")
 
-  await page.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(sessionB.id, REMOTE_SERVER)}"])`).click()
+  await sidebarSessionRow(page, sessionB.title).click()
   await expectSessionTitle(page, sessionB.title)
   await view.transport.waitForConnection()
 

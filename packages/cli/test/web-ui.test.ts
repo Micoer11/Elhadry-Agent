@@ -33,6 +33,13 @@ describe("web UI", () => {
         transform,
       )
       const origin = HttpServer.formatAddress(server.address)
+      // Another machine reaches the server by its host name; the local address opens without a password.
+      const remote = `remote.example:${new URL(origin).port}`
+      const get = (pathname: string, init: RequestInit = {}) =>
+        fetch(new URL(pathname, origin), {
+          ...init,
+          headers: { host: remote, ...(init.headers as Record<string, string> | undefined) },
+        })
       yield* Effect.forEach(
         [
           "/",
@@ -48,7 +55,7 @@ describe("web UI", () => {
           Effect.gen(function* () {
             yield* Effect.forEach(["GET", "HEAD"], (method) =>
               Effect.gen(function* () {
-                const response = yield* Effect.promise(() => fetch(new URL(pathname, origin), { method }))
+                const response = yield* Effect.promise(() => get(pathname, { method }))
                 expect(response.status).toBe(200)
                 expect(response.headers.get("www-authenticate")).toBeNull()
                 yield* Effect.promise(() => response.arrayBuffer())
@@ -58,33 +65,37 @@ describe("web UI", () => {
       )
       yield* Effect.forEach(["/api", "/api/info", "/api/event", "/api/missing", "/openapi.json"], (pathname) =>
         Effect.gen(function* () {
-          const response = yield* Effect.promise(() => fetch(new URL(pathname, origin)))
+          const response = yield* Effect.promise(() => get(pathname))
           expect(response.status).toBe(401)
           expect(response.headers.get("www-authenticate")).toBe('Basic realm="Secure Area"')
           yield* Effect.promise(() => response.arrayBuffer())
         }),
       )
       const response = yield* Effect.promise(() =>
-        fetch(new URL("/api/info", origin), { headers: { authorization: `Basic ${btoa("elhadry:secret")}` } }),
+        get("/api/info", { headers: { authorization: `Basic ${btoa("elhadry:secret")}` } }),
       )
       expect(response.status).toBe(200)
       expect(yield* Effect.promise(() => response.json())).toHaveProperty("pid")
 
+      const local = yield* Effect.promise(() => fetch(new URL("/api/info", origin)))
+      expect(local.status).toBe(200)
+      yield* Effect.promise(() => local.arrayBuffer())
+
       const pairing = yield* Effect.promise(() =>
-        fetch(new URL("/api/pair", origin), {
+        get("/api/pair", {
           method: "POST",
           headers: { authorization: `Basic ${btoa("elhadry:secret")}` },
         }).then((response) => response.json() as Promise<{ code: string }>),
       )
       const redirect = yield* Effect.promise(() =>
-        fetch(new URL(`/auth/connect/${pairing.code}`, origin), {
+        get(`/auth/connect/${pairing.code}`, {
           redirect: "manual",
           headers: { accept: "text/html" },
         }),
       )
       expect(redirect.status).toBe(302)
       const cookie = (redirect.headers.get("set-cookie") ?? "").split(";")[0]
-      const authorized = yield* Effect.promise(() => fetch(new URL("/api/info", origin), { headers: { cookie } }))
+      const authorized = yield* Effect.promise(() => get("/api/info", { headers: { cookie } }))
       expect(authorized.status).toBe(200)
       yield* Effect.promise(() => authorized.arrayBuffer())
     }).pipe(Effect.provide(NodeFileSystem.layer)),

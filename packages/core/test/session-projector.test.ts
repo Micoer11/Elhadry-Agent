@@ -359,12 +359,23 @@ describe("SessionProjector", () => {
     }),
   )
 
-  it.effect("drops a removed turn and edits its files in place", () =>
+  it.effect("drops a removed turn and edits its files and path references in place", () =>
     Effect.gen(function* () {
       const db = yield* seedSession()
       const bus = yield* Bus.Service
       const userID = SessionMessage.ID.make("msg_remove_user")
       const replyID = SessionMessage.ID.make("msg_remove_reply")
+      const references = [
+        { name: "a.png", mime: "image/png", path: "C:\\tmp\\a.png" },
+        { name: "b.png", mime: "image/png", path: "C:\\tmp\\b.png" },
+      ]
+      const comments = [{ type: "file", path: "notes.md", comment: "keep me" }]
+      const prompt = [
+        "with files",
+        "Attached file: `C:\\tmp\\a.png`",
+        "Attached file: `C:\\tmp\\b.png`",
+        "The user made the following comment regarding notes.md: keep me",
+      ].join("\n")
 
       yield* db
         .insert(SessionMessageTable)
@@ -374,15 +385,37 @@ describe("SessionProjector", () => {
             session_id: sessionID,
             type: "user",
             seq: 0,
-            data: { text: "with files", files: [attachment("a.png"), attachment("b.png")], time: { created: 0 } },
+            data: {
+              text: prompt,
+              files: [attachment("a.png"), attachment("b.png")],
+              metadata: { displayText: "with files", attachments: references, comments },
+              time: { created: 0 },
+            },
           },
           assistantRow(replyID, 1),
         ])
         .run()
 
-      yield* bus.publish(SessionEvent.MessageFilesRemoved, { sessionID, messageID: userID, indexes: [0] })
+      yield* bus.publish(SessionEvent.MessageFilesRemoved, {
+        sessionID,
+        messageID: userID,
+        indexes: [0],
+        references: [0],
+      })
       const edited = yield* db.select().from(SessionMessageTable).where(eq(SessionMessageTable.id, userID)).get()
-      expect(edited?.data).toMatchObject({ files: [{ name: "b.png" }] })
+      expect(edited?.data).toMatchObject({
+        files: [{ name: "b.png" }],
+        metadata: {
+          displayText: "with files",
+          attachments: [references[1]],
+          comments,
+        },
+        text: [
+          "with files",
+          "Attached file: `C:\\tmp\\b.png`",
+          "The user made the following comment regarding notes.md: keep me",
+        ].join("\n"),
+      })
 
       yield* bus.publish(SessionEvent.MessageRemoved, { sessionID, messageIDs: [userID, replyID] })
       expect(yield* db.select({ id: SessionMessageTable.id }).from(SessionMessageTable).all()).toEqual([])

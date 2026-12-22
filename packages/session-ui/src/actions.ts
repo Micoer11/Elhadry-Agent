@@ -27,11 +27,25 @@ export type SessionUserAttachmentReference = {
 
 export type SessionUserActions = {
   openAttachment?: (file: PromptFileAttachment) => void
-  revert?: (input: { sessionID: string; messageID: string }) => Promise<void> | void
+  /** Opens a user attachment delivered as a server path, revealing or downloading it like an inline file. */
+  openPath?: (path: string) => void
+  revert?: (input: { sessionID: string; messageID: string; files?: boolean }) => Promise<void> | void
   /** Permanently deletes a user message together with every message projected in its turn. */
   removeMessage?: (input: { sessionID: string; messageID: string }) => Promise<void> | void
-  /** Permanently deletes attachments from a delivered user message by their position in `message.files`. */
-  removeAttachments?: (input: { sessionID: string; messageID: string; indexes: number[] }) => Promise<void> | void
+  /**
+   * Permanently deletes attachments and/or path references from a delivered user message by their position in
+   * `message.files` or `metadata.attachments`.
+   */
+  removeAttachments?: (input: {
+    sessionID: string
+    messageID: string
+    indexes?: number[]
+    references?: number[]
+  }) => Promise<void> | void
+  /** Creates a new session from the history before this user message and restores the message for editing. */
+  fork?: (input: { sessionID: string; messageID: string }) => Promise<void> | void
+  /** Adds a quoted selection from the conversation to the composer. */
+  quote?: (input: { text: string; messageID?: string }) => void
   /**
    * An input the server has not delivered yet. Like the TUI, a pending steer can move to the queue or be deleted;
    * it shows as waiting only while `steering` behind delivered work or `stranded` by an execution that ended.

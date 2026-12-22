@@ -18,6 +18,7 @@ import { KV } from "../kv.js"
 import { Location } from "../location.js"
 import { LocationServiceMap } from "../location-service-map.js"
 import { Model } from "../model.js"
+import { ModelsDev } from "../models-dev.js"
 import { Mcp } from "../mcp/index.js"
 import { Session } from "../session.js"
 import { InstructionEntry } from "../session/instruction-entry.js"
@@ -60,6 +61,7 @@ export const make = Effect.fn("PluginHost.make")(function* (
   const aisdk = yield* AISDK.Service
   const providers = yield* Provider.Service
   const models = yield* Model.Service
+  const modelsDev = yield* ModelsDev.Service
   const commands = yield* Command.Service
   const bus = yield* Bus.Service
   const integration = yield* Integration.Service
@@ -240,6 +242,12 @@ export const make = Effect.fn("PluginHost.make")(function* (
     model: {
       list: (input) => response(models.available(input?.types)),
       default: () => response(models.default()),
+      refresh: () =>
+        Effect.gen(function* () {
+          const refreshed = yield* modelsDev.refresh(true)
+          if (refreshed) yield* Effect.all([providers.reload(), models.reload()], { discard: true })
+          return yield* response(Effect.succeed({ refreshed }))
+        }).pipe(Effect.orDie),
       reload: models.reload,
       transform: (callback) =>
         models.transform((editor) =>
@@ -667,6 +675,7 @@ export const requirements = LayerNode.group([
   AISDK.node,
   Provider.node,
   Model.node,
+  ModelsDev.node,
   Command.node,
   Bus.node,
   Integration.node,

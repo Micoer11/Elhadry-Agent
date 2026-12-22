@@ -10,7 +10,7 @@ import {
   SessionNotFoundError,
   UnknownError,
 } from "../errors.js"
-import { NonNegativeInt } from "@elhadry/schema/schema"
+import { NonNegativeInt, optional } from "@elhadry/schema/schema"
 import { HttpApiSchema } from "effect/http-api"
 
 // Keyed by message type so a new message type cannot be left out of the filter.
@@ -140,7 +140,10 @@ export const MessageGroup = HttpApiGroup.make("server.message")
   .add(
     HttpApiEndpoint.post("session.message.files.remove", "/api/session/:sessionID/message/:messageID/files/remove", {
       params: { sessionID: Session.ID, messageID: SessionMessage.ID },
-      payload: Schema.Struct({ indexes: Schema.Array(NonNegativeInt) }),
+      payload: Schema.Struct({
+        indexes: Schema.Array(NonNegativeInt),
+        references: optional(Schema.Array(NonNegativeInt)),
+      }),
       success: HttpApiSchema.NoContent,
       error: [SessionNotFoundError, MessageNotFoundError, UnknownError],
     }).annotateMerge(

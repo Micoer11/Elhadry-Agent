@@ -39,3 +39,8 @@ export const FileStatus = Schema.Struct({
   status: Schema.Literals(["added", "deleted", "modified"]),
 }).annotate({ identifier: "Vcs.FileStatus" })
 export interface FileStatus extends Schema.Schema.Type<typeof FileStatus> {}
+
+export const RevertInput = Schema.Struct({
+  files: Schema.optional(Schema.Array(Schema.String)),
+}).annotate({ identifier: "Vcs.RevertInput" })
+export interface RevertInput extends Schema.Schema.Type<typeof RevertInput> {}

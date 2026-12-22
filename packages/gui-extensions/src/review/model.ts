@@ -7,7 +7,7 @@ import { checksum } from "@elhadry/util/encode"
 import { showToast } from "@elhadry/ui/toast"
 import { createQuery, useQueryClient } from "@tanstack/solid-query"
 import { debounce } from "@solid-primitives/scheduled"
-import { createMemo, on, onCleanup, type Accessor } from "solid-js"
+import { createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js"
 import { createStore } from "solid-js/store"
 import {
   createKeyed,
@@ -29,6 +29,10 @@ import {
 export type ChangeMode = "git" | "branch" | "turn"
 
 type FileSelection = { startLine: number; endLine: number; startChar: number; endChar: number }
+
+type RevertState = { key: string; files?: ReadonlyArray<string> }
+
+type RevertRequest = { location: { directory: string }; files?: ReadonlyArray<string> }
 
 export type Demand = { tree: number; files: number; panel: number; details: number }
 
@@ -61,6 +65,9 @@ export function createReviewModel(input: {
     filter: "",
     initializingGit: {},
   })
+
+  // The revert in flight, if any: the session it belongs to and the files it restores, or every changed file.
+  const [reverting, setReverting] = createSignal<{ key: string; files?: ReadonlyArray<string> }>()
 
   // The review panel's scroller and the file it scrolls to belong to the session the view shows.
   const [scroll, setScroll] = createVisitState<HTMLDivElement | undefined>(undefined)
@@ -314,6 +321,70 @@ export function createReviewModel(input: {
       .finally(() => {
         if (alive()) setState("initializingGit", session.key, undefined)
       })
+  }
+
+  // Restores changed files to their last commit. Only working-tree changes of a Git project can be reverted;
+  // branch and turn diffs describe commits and finished turns, which this action must not rewrite.
+  const revert = async (files?: ReadonlyArray<string>) => {
+    const session = view()
+    const target = files ? [...files] : diffs().map((diff) => diff.file)
+
+    if (target.length === 0 || mode() !== "git" || session.project?.vcs !== "git") return
+
+    if (!session.server.connected || !session.location || reverting()) return
+
+    const running: RevertState = { key: session.key }
+
+    if (files) running.files = target
+
+    setReverting(running)
+
+    try {
+      const request: RevertRequest = {
+        location: { directory: directory() },
+      }
+
+      if (files) request.files = target
+
+      await session.server.client.vcs.revert(request)
+
+      if (!alive()) return
+      const data = session.server.data
+
+      data.location.vcs.invalidate(session.location)
+      data.location.invalidate(session.location)
+      data.project.invalidate()
+      await Promise.all([data.location.syncInfo(session.location), data.location.vcs.sync(session.location)])
+
+      if (!alive()) return
+      void queryClient.invalidateQueries({ queryKey: vcsKey() })
+      void queryClient.invalidateQueries({ queryKey: detailsKey() })
+      refresh()
+      showToast({ title: ctx.t("revert.done") })
+    } catch (error) {
+      if (!alive()) return
+      showToast({
+        variant: "error",
+        title: ctx.t("revert.failed"),
+        description: error instanceof Error ? error.message : undefined,
+      })
+    } finally {
+      if (alive()) setReverting(undefined)
+    }
+  }
+
+  const revertingFiles = () => {
+    const running = reverting()
+
+    return running?.key === view().key ? running.files : undefined
+  }
+
+  const revertingFile = (path: string) => !!revertingFiles()?.includes(path)
+
+  const revertingAll = () => {
+    const running = reverting()
+
+    return running?.key === view().key && running.files === undefined
   }
 
   const loadDiff = async (path: string, version?: number): Promise<FileDiffInfo | undefined> => {
@@ -604,6 +675,11 @@ export function createReviewModel(input: {
     initializingGit: () => !!state.initializingGit[view().key],
     loadDiff,
     readFile,
+    canRevert: () => mode() === "git" && view().project?.vcs === "git" && hasChanges() && view().server.connected,
+    revert,
+    revertBusy: () => reverting() !== undefined,
+    revertingAll,
+    revertingFile,
     mode,
     noGit: createMemo(() => {
       const project = view().project

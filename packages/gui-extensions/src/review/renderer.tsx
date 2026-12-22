@@ -10,7 +10,7 @@ import {
   Suspense,
   untrack,
 } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createStore, produce } from "solid-js/store"
 import type { FileDiffInfo } from "@elhadry/client/promise"
 import {
   createKeyed,
@@ -24,6 +24,7 @@ import {
   type MountedSession,
   type Setup,
   onIdle,
+  MenuItem,
 } from "../sdk"
 import { Changes, type ChangeKind } from "./contract"
 import type Review from "./index"
@@ -114,6 +115,24 @@ const setup: Setup<typeof Review> = (ctx) => {
 
   const count = () => entry()?.model.count() ?? 0
 
+  // Sessions whose review tab the user closed; the pane returns to the quick actions until the tab is opened again.
+  const [closed, setClosed] = createStore<Record<string, boolean>>({})
+
+  const setReviewClosed = (key: string, value: boolean) =>
+    setClosed(
+      produce((draft) => {
+        if (value) draft[key] = true
+
+        if (!value) delete draft[key]
+      }),
+    )
+
+  const openReview = (session: SessionRef) => {
+    if (closed[session.key]) setReviewClosed(session.key, false)
+
+    layout.open(KEY, session)
+  }
+
   // One tab object for every session, so a session switch never renders its trigger again.
   const tab: PanelTab = {
     id: TAB,
@@ -141,9 +160,12 @@ const setup: Setup<typeof Review> = (ctx) => {
     get wide() {
       return diff.value.diffStyle === "split"
     },
-    // The review tab is pinned, never stored; a stored key, such as one from before extensions, leaves the strip.
+    // The review tab is pinned and never stored; a stored key, such as one from before extensions, leaves the strip.
     transient: true,
     legacy: { review: TAB },
+    close(input) {
+      setReviewClosed(input.session.key, true)
+    },
     mobile: {
       get title() {
         return ctx.plural("mobile.title", 0)
@@ -151,7 +173,8 @@ const setup: Setup<typeof Review> = (ctx) => {
       order: 10,
       kind: "tab",
     },
-    list: (input) => (!layout.narrow() && input.session.project ? [tab] : []),
+    list: (input) =>
+      !layout.narrow() && input.session.project && !closed[input.session.key] ? [tab] : [],
     render: (props) => {
       const frame = usePanel()
 
@@ -206,6 +229,28 @@ const setup: Setup<typeof Review> = (ctx) => {
     },
   })
 
+  // The side panel's + menu opens the project's changes for review.
+  ctx.add(MenuItem, (): MenuItem | undefined => {
+    if (!sessions.current()) return undefined
+
+    return {
+      menu: "session.panel",
+      id: "review",
+      get title() {
+        return ctx.t("tab.title")
+      },
+      icon: "review",
+      keybind: "review.toggle",
+      order: 40,
+      run() {
+        const session = sessions.current()
+
+        if (!session) return
+        openReview(session)
+      },
+    }
+  })
+
   const reveals = new Set<() => void>()
 
   // A review comment in the composer reveals its diff.
@@ -219,7 +264,7 @@ const setup: Setup<typeof Review> = (ctx) => {
 
       batch(() => {
         // Narrow screens keep their view, as they did before extensions.
-        if (!layout.narrow() && session.project) layout.open(KEY, session)
+        if (!layout.narrow() && session.project) openReview(session)
 
         reveals.forEach((listener) => listener())
         modelFor(session)?.focusFile(link.href)
@@ -263,9 +308,11 @@ const setup: Setup<typeof Review> = (ctx) => {
     focus: (session, path) => modelFor(session)?.focusFile(path),
     open(session) {
       // The session details' changes row: narrow screens switch to the Changes view; wide ones open the side region.
-      if (layout.narrow()) return layout.open(KEY, session)
+      if (layout.narrow()) return openReview(session)
 
       if (!layout.side.opened(session)) layout.side.toggle(session)
+
+      if (closed[session.key]) openReview(session)
     },
     watch,
     onReveal(listener) {

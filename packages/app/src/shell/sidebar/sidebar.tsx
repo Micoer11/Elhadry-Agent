@@ -7,6 +7,7 @@ import { Icon } from "@elhadry/ui/icon"
 import { IconButton } from "@elhadry/ui/icon-button"
 import { Logo, Mark } from "@elhadry/ui/logo"
 import { Menu } from "@elhadry/ui/menu"
+import { Tooltip } from "@elhadry/ui/tooltip"
 import { SessionProgressIndicatorV2 } from "@elhadry/session-ui/v2/session-progress-indicator-v2"
 import type { SessionInfo } from "@elhadry/client/promise"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -15,13 +16,15 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
-import { HOME_SESSION_LIMIT, loadHomeSessionIndex, mergeHomeSessionIndex, retainHomeSessions } from "@/home/sessions/index"
-import { buildHomeSessionRecords, type HomeSessionRecord } from "@/home/sessions/records"
+import { HOME_SESSION_LIMIT, loadHomeSessionIndex, mergeHomeSessionIndex, retainHomeSessions } from "./sessions-index"
+import { buildHomeSessionRecords, type HomeSessionRecord } from "./session-records"
 import { sessionLabel } from "@/session/title"
+import { SessionProviderMark } from "@/session/provider-mark"
 import { useSettingsDialog } from "@/settings/command"
 import { type LocalProject, useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { pathKey, type PathKey } from "@/workspaces/path-key"
+import "./sidebar.css"
 
 const SidebarState = Persistence.struct({
   expanded: Persistence.record(Schema.Boolean),
@@ -30,7 +33,13 @@ const SidebarState = Persistence.struct({
 // Keep the immutable result opaque so Solid Query does not recursively unwrap every session on mount.
 const selectSessions = (sessions: SessionInfo[]) => () => sessions
 
-export function ShellSidebar(props: { onNewSession: () => void; footer?: JSX.Element }) {
+export function ShellSidebar(props: {
+  onNewSession: () => void
+  footer?: JSX.Element
+  collapsed?: boolean
+  showBrand?: boolean
+  onExpandSidebar?: () => void
+}) {
   const language = useLanguage()
   const openSettings = useSettingsDialog()
   const command = useCommand()
@@ -118,113 +127,195 @@ export function ShellSidebar(props: { onNewSession: () => void; footer?: JSX.Ele
   ])
 
   return (
-    <div data-component="shell-sidebar" class="flex size-full min-h-0 flex-col gap-3">
-      <div class="flex h-8 shrink-0 items-center gap-2 px-1" dir="ltr">
-        <Mark class="size-[18px] shrink-0" />
-        <Logo class="h-[17px] w-[126px] text-white" />
-      </div>
-
-      <button
-        type="button"
-        data-action="sidebar-new-session"
-        class="flex h-10 w-full shrink-0 items-center justify-center gap-2.5 rounded-[10px] bg-[#3a3b3f] text-[13px] font-[500] text-v2-text-text-contrast transition-colors hover:bg-[#44454a] focus-visible:outline-none"
-        onClick={() => props.onNewSession()}
-      >
-        <span class="flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white/90 text-white">
-          <svg viewBox="0 0 20 20" class="block size-[10px]" fill="none" aria-hidden="true">
-            <path d="M10 3.5V16.5M3.5 10H16.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
-          </svg>
-        </span>
-        <span class="truncate">{language.t("command.session.new")}</span>
-      </button>
-
-      <button
-        type="button"
-        data-action="sidebar-schedules"
-        data-active={layout.route().type === "schedules"}
-        class="flex h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border border-v2-border-border-muted px-2.5 text-[13px] font-[500] text-white transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-white data-[active=true]:bg-v2-overlay-simple-overlay-pressed data-[active=true]:text-white focus-visible:outline-none"
-        onClick={() => navigate("/schedules")}
-        aria-label={language.t("sidebar.schedules")}
-      >
-        <Icon name="clock" size="small" class="shrink-0 text-white" />
-        <span class="truncate">{language.t("sidebar.schedules")}</span>
-      </button>
-
-      <button
-        type="button"
-        data-action="sidebar-connections"
-        data-active={layout.route().type === "connections"}
-        class="flex h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border border-v2-border-border-muted px-2.5 text-[13px] font-[500] text-white transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-white data-[active=true]:bg-v2-overlay-simple-overlay-pressed data-[active=true]:text-white focus-visible:outline-none"
-        onClick={() => navigate("/connections")}
-        aria-label={language.t("sidebar.connections")}
-      >
-        <Icon name="outline-globe-plus" size="small" class="shrink-0 text-white" />
-        <span class="truncate">{language.t("sidebar.connections")}</span>
-      </button>
-
-      <div class="flex h-8 shrink-0 items-center gap-2 rounded-[10px] border border-v2-border-border-muted px-2.5 text-v2-text-text-faint transition-colors focus-within:border-v2-border-border-base">
-        <Icon name="magnifying-glass" size="small" class="shrink-0" />
-        <input
-          value={search()}
-          class="h-full min-w-0 flex-1 border-0 bg-transparent text-[13px] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
-          placeholder={language.t("home.sessions.search.placeholder")}
-          aria-label={language.t("home.sessions.search.placeholder")}
-          spellcheck={false}
-          autocorrect="off"
-          autocomplete="off"
-          autocapitalize="off"
-          onInput={(event) => setSearch(event.currentTarget.value)}
-        />
-        <Show when={search()}>
-          <button
-            type="button"
-            class="flex size-5 shrink-0 items-center justify-center rounded-sm bg-transparent text-v2-icon-icon-faint transition-colors hover:text-v2-icon-icon-base focus-visible:outline-none"
-            onClick={() => setSearch("")}
-            aria-label={language.t("common.clear")}
-          >
-            <Icon name="circle-xmark" size="small" />
-          </button>
-        </Show>
-      </div>
-
-      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
-        <div class="flex items-center justify-between gap-2 px-2 pb-1 pt-2">
-          <span class="text-[11px] font-medium tracking-wide text-v2-text-text-faint">
-            {language.t("sidebar.projects")}
-          </span>
-        </div>
-        <Show
-          when={servers().length > 0}
-          fallback={<p class="px-2 py-1 text-[12px] text-v2-text-text-faint">{language.t("sidebar.projects.empty")}</p>}
+    <Show
+      when={!props.collapsed}
+      fallback={
+        <div
+          data-component="shell-sidebar"
+          data-collapsed="true"
+          class="flex size-full min-h-0 flex-col items-center gap-2 pt-1"
         >
-          <For each={servers()}>
-            {(conn) => (
-              <SidebarServer
-                conn={conn}
-                expanded={expanded}
-                onToggle={toggle}
-                onNewSession={props.onNewSession}
-                search={search()}
-              />
-            )}
-          </For>
+          <Tooltip placement="right" value={language.t("sidebar.rail.newSession")} class="shrink-0">
+            <button
+              type="button"
+              data-action="sidebar-new-session"
+              class="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-[#3a3b3f] transition-colors hover:bg-[#44454a] focus-visible:outline-none"
+              onClick={() => props.onNewSession()}
+              aria-label={language.t("sidebar.rail.newSession")}
+            >
+              <NewSessionPlus />
+            </button>
+          </Tooltip>
+          <Tooltip placement="right" value={language.t("sidebar.rail.schedules")} class="shrink-0">
+            <button
+              type="button"
+              data-action="sidebar-schedules"
+              data-active={layout.route().type === "schedules"}
+              class="flex size-10 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-[#ffffffd9] transition-colors hover:border-[#ffffff14] hover:bg-v2-overlay-simple-overlay-hover hover:text-white data-[active=true]:border-[#ffffff14] data-[active=true]:bg-v2-overlay-simple-overlay-pressed data-[active=true]:text-white focus-visible:outline-none"
+              onClick={() => navigate("/schedules")}
+              aria-label={language.t("sidebar.rail.schedules")}
+            >
+              <Icon name="clock" size="large" />
+            </button>
+          </Tooltip>
+          <Tooltip placement="right" value={language.t("sidebar.rail.connections")} class="shrink-0">
+            <button
+              type="button"
+              data-action="sidebar-connections"
+              data-active={layout.route().type === "connections"}
+              class="flex size-10 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-[#ffffffd9] transition-colors hover:border-[#ffffff14] hover:bg-v2-overlay-simple-overlay-hover hover:text-white data-[active=true]:border-[#ffffff14] data-[active=true]:bg-v2-overlay-simple-overlay-pressed data-[active=true]:text-white focus-visible:outline-none"
+              onClick={() => navigate("/connections")}
+              aria-label={language.t("sidebar.rail.connections")}
+            >
+              <Icon name="outline-globe-plus" size="large" />
+            </button>
+          </Tooltip>
+          <Tooltip placement="right" value={language.t("sidebar.rail.projects")} class="shrink-0">
+            <button
+              type="button"
+              data-action="sidebar-projects-expand"
+              class="flex size-10 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-[#ffffffd9] transition-colors hover:border-[#ffffff14] hover:bg-v2-overlay-simple-overlay-hover hover:text-white focus-visible:outline-none"
+              onClick={() => props.onExpandSidebar?.()}
+              aria-label={language.t("sidebar.rail.projects")}
+            >
+              <Icon name="folder" size="large" />
+            </button>
+          </Tooltip>
+          <div class="min-h-0 flex-1" />
+          <Tooltip placement="right" value={language.t("sidebar.rail.settings")} class="shrink-0">
+            <button
+              type="button"
+              data-action="sidebar-settings"
+              class="flex size-10 shrink-0 items-center justify-center rounded-[10px] text-v2-text-text-muted transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-contrast focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
+              onClick={() => openSettings()}
+              aria-label={language.t("sidebar.rail.settings")}
+            >
+              <Icon name="settings-gear" size="large" />
+            </button>
+          </Tooltip>
+        </div>
+      }
+    >
+      <div
+        data-component="shell-sidebar"
+        class="flex size-full min-h-0 flex-col gap-3"
+        classList={{ "pt-2": props.showBrand === false }}
+      >
+        <Show when={props.showBrand !== false}>
+          <div class="flex h-8 shrink-0 items-center gap-2 px-1" dir="ltr">
+            <Mark class="size-[18px] shrink-0" />
+            <Logo class="h-[17px] w-[126px] text-white" />
+          </div>
         </Show>
-      </div>
 
-      <div class="flex shrink-0 flex-col gap-1 border-t border-v2-border-border-muted pt-2">
-        <Show when={props.footer}>{props.footer}</Show>
         <button
           type="button"
-          data-action="sidebar-settings"
-          class="group flex h-8 w-full shrink-0 items-center gap-2 rounded-[10px] px-2 text-[13px] text-v2-text-text-base transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-contrast focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
-          onClick={() => openSettings()}
-          aria-label={language.t("sidebar.settings")}
+          data-action="sidebar-new-session"
+          class="flex h-10 w-full shrink-0 items-center justify-center gap-2.5 rounded-[10px] bg-[#3a3b3f] text-[13px] font-[500] text-v2-text-text-contrast transition-colors hover:bg-[#44454a] focus-visible:outline-none"
+          onClick={() => props.onNewSession()}
         >
-          <Icon name="settings-gear" size="small" class="shrink-0" />
-          <span class="min-w-0 truncate">{language.t("sidebar.settings")}</span>
+          <NewSessionPlus />
+          <span class="truncate">{language.t("command.session.new")}</span>
         </button>
+
+        <button
+          type="button"
+          data-action="sidebar-schedules"
+          data-active={layout.route().type === "schedules"}
+          class="flex h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border border-[#ffffff14] px-2.5 text-[13px] font-[500] text-[#ffffff] transition-colors hover:border-[#ffffff24] hover:bg-v2-overlay-simple-overlay-hover hover:text-[#ffffff] data-[active=true]:bg-v2-overlay-simple-overlay-pressed data-[active=true]:text-[#ffffff] focus-visible:outline-none"
+          onClick={() => navigate("/schedules")}
+          aria-label={language.t("sidebar.schedules")}
+        >
+          <Icon name="clock" size="small" class="shrink-0 text-[#ffffff]" />
+          <span class="truncate">{language.t("sidebar.schedules")}</span>
+        </button>
+
+        <button
+          type="button"
+          data-action="sidebar-connections"
+          data-active={layout.route().type === "connections"}
+          class="flex h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border border-[#ffffff14] px-2.5 text-[13px] font-[500] text-[#ffffff] transition-colors hover:border-[#ffffff24] hover:bg-v2-overlay-simple-overlay-hover hover:text-[#ffffff] data-[active=true]:bg-v2-overlay-simple-overlay-pressed data-[active=true]:text-[#ffffff] focus-visible:outline-none"
+          onClick={() => navigate("/connections")}
+          aria-label={language.t("sidebar.connections")}
+        >
+          <Icon name="outline-globe-plus" size="small" class="shrink-0 text-[#ffffff]" />
+          <span class="min-w-0 truncate">{language.t("sidebar.connections")}</span>
+        </button>
+
+        <div class="flex h-8 shrink-0 items-center gap-2 rounded-[10px] border border-[#ffffff14] px-2.5 text-v2-text-text-faint transition-colors focus-within:border-[#ffffff2e]">
+          <Icon name="magnifying-glass" size="small" class="shrink-0" />
+          <input
+            value={search()}
+            class="h-full min-w-0 flex-1 border-0 bg-transparent text-[13px] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
+            placeholder={language.t("home.sessions.search.placeholder")}
+            aria-label={language.t("home.sessions.search.placeholder")}
+            spellcheck={false}
+            autocorrect="off"
+            autocomplete="off"
+            autocapitalize="off"
+            onInput={(event) => setSearch(event.currentTarget.value)}
+          />
+          <Show when={search()}>
+            <button
+              type="button"
+              class="flex size-5 shrink-0 items-center justify-center rounded-sm bg-transparent text-v2-icon-icon-faint transition-colors hover:text-v2-icon-icon-base focus-visible:outline-none"
+              onClick={() => setSearch("")}
+              aria-label={language.t("common.clear")}
+            >
+              <Icon name="circle-xmark" size="small" />
+            </button>
+          </Show>
+        </div>
+
+        <div data-slot="sidebar-scroll" class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+          <div class="flex items-center justify-between gap-2 px-2 pb-1 pt-2">
+            <span class="text-[11px] font-medium tracking-wide text-v2-text-text-faint">
+              {language.t("sidebar.projects")}
+            </span>
+          </div>
+          <Show
+            when={servers().length > 0}
+            fallback={<p class="px-2 py-1 text-[12px] text-v2-text-text-faint">{language.t("sidebar.projects.empty")}</p>}
+          >
+            <For each={servers()}>
+              {(conn) => (
+                <SidebarServer
+                  conn={conn}
+                  expanded={expanded}
+                  onToggle={toggle}
+                  onNewSession={props.onNewSession}
+                  search={search()}
+                />
+              )}
+            </For>
+          </Show>
+        </div>
+
+        <div class="flex shrink-0 flex-col gap-1 border-t border-v2-border-border-muted pt-2">
+          <Show when={props.footer}>{props.footer}</Show>
+          <button
+            type="button"
+            data-action="sidebar-settings"
+            class="group flex h-8 w-full shrink-0 items-center gap-2 rounded-[10px] px-2 text-[13px] text-v2-text-text-base transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-contrast focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
+            onClick={() => openSettings()}
+            aria-label={language.t("sidebar.settings")}
+          >
+            <Icon name="settings-gear" size="small" class="shrink-0" />
+            <span class="min-w-0 truncate">{language.t("sidebar.settings")}</span>
+          </button>
+        </div>
       </div>
-    </div>
+    </Show>
+  )
+}
+
+function NewSessionPlus() {
+  return (
+    <span class="flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#ffffff] text-[#ffffff]">
+      <svg viewBox="0 0 20 20" class="block size-[10px]" fill="none" aria-hidden="true">
+        <path d="M10 3.5V16.5M3.5 10H16.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+      </svg>
+    </span>
   )
 }
 
@@ -335,6 +426,23 @@ function SidebarServer(props: {
 
   const running = (session: SessionInfo) => ctx().data.session.status(session.id) === "running"
 
+  const activeProjectKey = createMemo(() => {
+    const route = layout.route()
+
+    if (route.type !== "session" || route.server !== serverKey) return undefined
+
+    const current = ctx()
+    const session = current.data.session.get(route.sessionId)
+
+    if (session) {
+      const project = current.projects.forSession(session)
+
+      if (project) return pathKey(project.worktree)
+    }
+
+    return groups().find((group) => group.sessions.some((record) => active(record.session)))?.key
+  })
+
   const flatSessions = createMemo(() => groups().flatMap((group) => group.sessions))
 
   const selectRelativeSession = (offset: number) => {
@@ -431,10 +539,11 @@ function SidebarServer(props: {
     void current.sdk.api.session.update({ sessionID: session.id, title }).catch(() => undefined)
   }
 
-  const projectName = (group: { key: PathKey; name: string }) => names[group.key] || group.name
-
   const isDefaultProject = (group: { name: string }) =>
-    group.name === language.t("desktop.onboarding.defaultProject")
+    group.name === "Elhadry Project" || group.name === language.t("desktop.onboarding.defaultProject")
+
+  const projectName = (group: { key: PathKey; name: string }) =>
+    names[group.key] || (isDefaultProject(group) ? language.t("desktop.onboarding.defaultProject") : group.name)
 
   const startRename = (group: { key: PathKey; name: string }) => {
     setDraft(projectName(group))
@@ -452,7 +561,10 @@ function SidebarServer(props: {
     <div class="flex flex-col gap-0.5">
       <For each={filtered()}>
         {(group) => (
-          <div data-slot="sidebar-project">
+          <div
+            data-slot="sidebar-project"
+            data-active-project={activeProjectKey() === group.key ? "true" : undefined}
+          >
             <div class="group/project relative flex items-center">
               <Show
                 when={renaming() === group.key}
@@ -460,8 +572,9 @@ function SidebarServer(props: {
                   <button
                     type="button"
                     data-action="sidebar-project-toggle"
+                    data-active-project={activeProjectKey() === group.key ? "true" : undefined}
                     data-open={props.expanded(group.key) || !!query()}
-                    class="group flex h-8 w-full items-center gap-1.5 rounded-[10px] px-2 text-[13px] text-v2-text-text-contrast transition-colors hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
+                    class="group relative flex h-8 w-full items-center gap-1.5 rounded-[10px] px-2 text-[13px] text-v2-text-text-contrast transition-colors hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
                     onClick={() => props.onToggle(group.key)}
                     aria-expanded={props.expanded(group.key) || !!query()}
                   >
@@ -474,12 +587,23 @@ function SidebarServer(props: {
                             : "chevron-right"
                       }
                       size="small"
+                      data-project-chevron=""
                       class="shrink-0 text-v2-text-text-faint"
                     />
-                    <Icon name="folder" size="small" class="shrink-0 text-v2-text-text-contrast" />
-                    <span class="min-w-0 flex-1 truncate text-start">{projectName(group)}</span>
+                    <Icon
+                      name="folder"
+                      size="small"
+                      data-project-folder=""
+                      class="shrink-0 text-v2-text-text-contrast"
+                    />
+                    <span data-slot="sidebar-project-title" class="min-w-0 flex-1 truncate text-start">
+                      {projectName(group)}
+                    </span>
                     <Show when={group.sessions.length > 0}>
-                      <span class="shrink-0 text-[11px] text-v2-text-text-faint group-hover/project:opacity-0">
+                      <span
+                        data-slot="sidebar-project-count"
+                        class="shrink-0 text-[11px] text-v2-text-text-faint group-hover/project:opacity-0"
+                      >
                         {group.sessions.length}
                       </span>
                     </Show>
@@ -597,13 +721,15 @@ function SidebarServer(props: {
                               <Show when={pins[record.session.id]}>
                                 <Icon name="pin" size="small" class="shrink-0 text-v2-text-text-faint" />
                               </Show>
+                              <SessionProviderMark providerID={record.session.model?.providerID} />
                               <span class="min-w-0 flex-1 truncate text-start">
                                 {sessionLabel(record.session)}
                               </span>
                             </button>
                           }
                         >
-                          <div class="flex h-8 min-w-0 flex-1 items-center rounded-[10px] bg-v2-overlay-simple-overlay-hover ps-9 pe-12">
+                          <div class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] bg-v2-overlay-simple-overlay-hover ps-9 pe-12">
+                            <SessionProviderMark providerID={record.session.model?.providerID} />
                             <input
                               value={sessionDraft()}
                               class="min-w-0 flex-1 rounded-[6px] bg-v2-background-bg-layer-03 px-1.5 text-[13px] text-v2-text-text-contrast outline-none"
@@ -656,7 +782,9 @@ function SidebarServer(props: {
                                   >
                                     <Icon name="pin" size="small" />
                                     <span class="min-w-0 flex-1 truncate">
-                                      {pins[record.session.id] ? "Unpin session" : "Pin session"}
+                                      {pins[record.session.id]
+                                        ? language.t("sidebar.session.unpin")
+                                        : language.t("sidebar.session.pin")}
                                     </span>
                                   </Menu.Item>
                                   <Menu.Item

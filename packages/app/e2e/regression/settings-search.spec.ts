@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { dict as uiEn } from "@elhadry/ui/i18n/en"
 import en from "../../src/runtime/i18n/en"
 import { clientSettings } from "../../src/settings/search-catalog"
 import { NO_PROVIDER, REMOTE_SERVER, project, type SeedInput } from "../utils/app"
@@ -24,17 +25,17 @@ async function open(page: Page, input: { count?: number; seed?: SeedInput } = {}
 
   await page.route("https://api.github.com/**", (route) => route.fulfill({ json: [] }))
 
+  const seed: SeedInput = { tabs: [] }
+
+  if (projects) seed.projects = { local: projects.map((item) => ({ worktree: item.worktree })) }
+
   const { settings } = await openSettings(page, {
     name: "OpenCode",
     directory,
     project: { icon: { color: "orange" } },
     provider: NO_PROVIDER,
     projects,
-    seed: {
-      tabs: [],
-      ...(projects ? { projects: { local: projects.map((item) => ({ worktree: item.worktree })) } } : {}),
-      ...input.seed,
-    },
+    seed: { ...seed, ...input.seed },
   })
 
   const view = {
@@ -62,13 +63,13 @@ async function findShortcut(page: Page) {
 test("pointer selection, keyboard navigation, the empty state, and the local find shortcut", async ({ page }) => {
   const view = await open(page)
   await view.search.fill("font")
-  const code = view.results.getByRole("option", { name: "Code Font, Appearance", exact: true })
-  const terminal = view.results.getByRole("option", { name: "Terminal Font, Appearance", exact: true })
-  const font = view.results.getByRole("option", { name: "UI Font, Appearance", exact: true })
+  const code = view.results.getByRole("option", { name: "Code Font, Preferences / Appearance", exact: true })
+  const terminal = view.results.getByRole("option", { name: "Terminal Font, Preferences / Appearance", exact: true })
+  const font = view.results.getByRole("option", { name: "UI Font, Preferences / Appearance", exact: true })
   await expect(view.results.getByRole("option")).toHaveText([
-    "Code FontAppearance",
-    "Terminal FontAppearance",
-    "UI FontAppearance",
+    "Code FontPreferences / Appearance",
+    "Terminal FontPreferences / Appearance",
+    "UI FontPreferences / Appearance",
   ])
   await code.click()
   await expect(code).toBeFocused()
@@ -111,8 +112,7 @@ test("pointer selection, keyboard navigation, the empty state, and the local fin
   await page.setViewportSize({ width: 1280, height: 900 })
   await view.settings.getByRole("button", { name: "Back to app", exact: true }).click()
   await expect(view.settings).toBeHidden()
-  await findShortcut(page)
-  await expect(page.getByRole("textbox", { name: /Search sessions/ })).toBeFocused()
+  await expect(page).toHaveURL(/\/new-session\?draftId=/)
 })
 
 test("a long empty-state query keeps its closing quote beside the ellipsis while typing and resizing", async ({
@@ -244,7 +244,7 @@ test("section search takes typed input, clears in place, and escapes in steps", 
   await expect(view.settings).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(view.settings).toBeHidden()
-  await expect(page).toHaveURL("/")
+  await expect(page).toHaveURL(/\/new-session\?draftId=/)
 })
 
 for (const count of [0, 7, 8]) {
@@ -288,9 +288,10 @@ for (const count of [0, 7, 8]) {
 
 test("all indexed client controls resolve to visible production controls", async ({ page }) => {
   const view = await open(page)
+  const english = { ...en, ...uiEn }
 
   for (const entry of clientSettings.filter((entry) => entry.target && !entry.available)) {
-    await view.search.fill(en[entry.label as keyof typeof en])
+    await view.search.fill(english[entry.label])
     const result = view.results.locator(`[data-setting-target="${entry.target}"]`)
     await expect(result).toHaveCount(1)
     await result.click()

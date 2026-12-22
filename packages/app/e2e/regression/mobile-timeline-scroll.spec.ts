@@ -12,6 +12,7 @@ import {
   userMessage,
 } from "../utils/timeline"
 import { capturePromptMotion, promptMotionIssues, readPromptPositions } from "../utils/prompt-motion"
+import { openSidebarSession } from "../utils/workspace"
 
 // Compositor prediction can add 20–25px to discrete CDP moves even in a plain
 // scrollport. Disable it so the visual assertion measures the supplied gesture.
@@ -389,7 +390,7 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
         }
 
         if (width >= 768) {
-          await page.locator(`[data-titlebar-tab-link][href$="/session/${second}"]`).click()
+          await openSidebarSession(page, "Second gesture session")
           await expect(page.getByRole("heading", { name: "Second gesture session", exact: true })).toBeVisible()
         }
 

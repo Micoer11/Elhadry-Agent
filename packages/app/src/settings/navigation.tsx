@@ -102,7 +102,9 @@ export function SettingsNavigation(props: {
       </div>
       <aside class="settings-sidebar" data-searchable={searchable()}>
         <div class="settings-nav">
-          <h2 class="settings-nav-title">{language.t("settings.title")}</h2>
+          <div class="settings-nav-heading">
+            <h2 class="settings-nav-title">{language.t("settings.title")}</h2>
+          </div>
           <button type="button" class="settings-back" onClick={back}>
             <Icon name="arrow-left" size="small" class="settings-back-icon" />
             <span>{backLabel()}</span>

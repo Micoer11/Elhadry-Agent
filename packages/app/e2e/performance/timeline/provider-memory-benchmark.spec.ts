@@ -3,6 +3,7 @@ import { mockOpenCodeServer } from "../../utils/mock-server"
 import { expectSessionTitle } from "../../utils/waits"
 import { fixture, installStressSessionTabs, installTimelineSettings, pageMessages } from "../../utils/session-fixture"
 import { sessionHref } from "../../utils/app"
+import { sidebarSessionRow } from "../../utils/workspace"
 import { waitForStableTimeline } from "./session-tab-switch-probe"
 import type { ModelUpdated } from "@elhadry/client/promise"
 
@@ -59,8 +60,7 @@ benchmark("measures retained renderer memory with a large model catalog", async 
   for (let index = 0; index <= switches; index++) {
     if (index > 0) {
       const target = index % 2 === 1
-      const id = target ? fixture.targetID : fixture.sourceID
-      await page.locator(`[data-slot="titlebar-tabs"] a[href="${sessionHref(id)}"]`).click()
+      await sidebarSessionRow(page, target ? fixture.expected.targetTitle : fixture.expected.sourceTitle).click()
       await expectSessionTitle(page, target ? fixture.expected.targetTitle : fixture.expected.sourceTitle)
       await waitForStableTimeline(
         page,

@@ -96,13 +96,15 @@
       cursor: pointer;
     }
 
-    &[data-type="image"] {
+    &[data-type="image"],
+    &[data-type="video"] {
       position: relative;
-      width: 96px;
-      height: 72px;
+      width: fit-content;
+      height: auto;
+      max-width: 100%;
       border: none;
 
-      /* inset box-shadows do not paint over <img> content, so the hairline is an overlay */
+      /* inset box-shadows do not paint over <img>/<video> content, so the hairline is an overlay */
       &::after {
         content: "";
         position: absolute;
@@ -113,6 +115,10 @@
       }
     }
 
+    &[data-type="video"] {
+      background: #000;
+    }
+
     &[data-type="file"] {
       width: min(220px, 100%);
       height: 48px;
@@ -121,9 +127,44 @@
   }
 
   [data-slot="user-message-attachment-image"] {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 168px;
+    max-height: 128px;
+    object-fit: contain;
+  }
+
+  [data-slot="user-message-attachment-video"] {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 168px;
+    max-height: 128px;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  [data-slot="user-message-attachment-play"] {
+    position: absolute;
+    inset-block-end: 6px;
+    inset-inline-start: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+
+    svg {
+      width: 11px;
+      height: 11px;
+      margin-inline-start: 1px;
+    }
   }
 
   [data-slot="user-message-attachment-icon"] {
@@ -284,6 +325,13 @@
     justify-content: flex-end;
     overflow: hidden;
     gap: 0;
+    direction: ltr;
+  }
+
+  [data-slot="user-message-meta-sep"] {
+    user-select: none;
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
 
   [data-slot="user-message-meta-tail"] {
@@ -339,6 +387,12 @@
   }
 
   [data-slot="text-part-meta"] {
+    user-select: none;
+    white-space: nowrap;
+    direction: ltr;
+  }
+
+  [data-slot="text-part-meta-sep"] {
     user-select: none;
   }
 

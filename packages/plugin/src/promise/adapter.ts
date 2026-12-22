@@ -379,6 +379,7 @@ export function fromPromise(plugin: Plugin) {
           model: {
             list: adaptApiMethod(ModelEndpoints["model.list"], host.model.list),
             default: adaptApiMethod(ModelEndpoints["model.default"], host.model.default),
+            refresh: adaptApiMethod(ModelEndpoints["model.refresh"], host.model.refresh),
             transform: transform(host.model),
             reload: () => run(host.model.reload()),
           },
@@ -564,6 +565,7 @@ export function fromPromise(plugin: Plugin) {
                     add: (definition) => {
                       const init = definition.init?.bind(definition)
                       const base = definition.base?.bind(definition)
+                      const revert = definition.revert?.bind(definition)
                       editor.add({
                         id: definition.id,
                         name: definition.name,
@@ -573,6 +575,7 @@ export function fromPromise(plugin: Plugin) {
                         branches: (input) => attempt((signal) => definition.branches(input, { signal })),
                         status: (input) => attempt((signal) => definition.status(input, { signal })),
                         diff: (input) => attempt((signal) => definition.diff(input, { signal })),
+                        revert: revert ? (input) => attempt((signal) => revert(input, { signal })) : undefined,
                       })
                     },
                     default: editor.default,

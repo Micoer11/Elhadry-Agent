@@ -6,12 +6,14 @@ import { Menu } from "@elhadry/ui/menu"
 import { Spinner } from "@elhadry/ui/spinner"
 import { Tooltip } from "@elhadry/ui/tooltip"
 import { useLanguage } from "@/runtime/i18n/language"
+import { effortLabel } from "@/composer/effort"
 import { ProviderModelIcon } from "./provider-group"
 import { createMenuDismissController } from "@/shell/commands/menu-dismiss"
 import { createEventListener } from "@solid-primitives/event-listener"
 import { isFreeModel } from "./models"
 import "./popover.css"
 import type { ModelItem } from "./select-dialog"
+import { modelLockKey, type ModelLockReason } from "./lock"
 
 type ModelSelectorTriggerProps = Omit<ComponentProps<typeof Menu.Trigger>, "as" | "ref">
 
@@ -19,12 +21,12 @@ export type ModelSelectorTrigger = (props: ModelSelectorTriggerProps) => JSX.Ele
 
 const manageKey = "action:manage"
 
-const effortLabel = (value: string | undefined) => (value ? value.charAt(0).toUpperCase() + value.slice(1) : "Default")
-
 const surface = "overflow-hidden rounded-[22px] border-0 p-0.5 focus:outline-none"
 
-const row =
-  "flex h-8 w-full shrink-0 items-center gap-2 rounded-[10px] px-2 text-start text-[13px] font-[440] leading-compact tracking-[-0.04px] text-v2-text-text-base outline-none transition-colors hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover"
+const rowBase =
+  "flex h-8 w-full shrink-0 items-center gap-2 rounded-[10px] px-2 text-start text-[13px] font-[440] leading-compact tracking-[-0.04px] text-v2-text-text-base outline-none transition-colors"
+
+const row = `${rowBase} hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover`
 
 const menuRow =
   "flex h-8 w-full shrink-0 items-center gap-2 rounded-[10px] px-2.5 text-start text-[13px] font-[440] leading-compact tracking-[-0.04px] text-v2-text-text-base outline-none transition-colors hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover"
@@ -44,6 +46,8 @@ export const ModelSelectorPopoverView: Component<{
   onManage: () => void
   onClose: () => void
   onOpen?: () => void
+  onRefresh?: () => void | Promise<void>
+  refreshing?: boolean
   variant?: () => string | undefined
   variants?: () => string[]
   onVariant?: (value: string | undefined) => void
@@ -51,6 +55,7 @@ export const ModelSelectorPopoverView: Component<{
   optionTooltip?: (item: ModelItem) => JSX.Element
   providerIcon?: (group: { category: string; items: ModelItem[] }) => JSX.Element
   providerLabel?: (group: { category: string; items: ModelItem[] }) => string
+  lockReason?: (item: ModelItem) => ModelLockReason | undefined
 }> = (props) => {
   const language = useLanguage()
 
@@ -71,8 +76,10 @@ export const ModelSelectorPopoverView: Component<{
   const selected = () => props.all().find((item) => `${item.provider.id}:${item.id}` === props.current)
   const effort = () => props.variant?.()
   const effortOptions = () => ["default", ...(props.variants?.() ?? [])]
-  const keys = () => [...models().map(modelKey), manageKey]
-  const width = () => ({ root: "w-[224px]", model: "w-[264px]", effort: "w-[160px]" })[store.view]
+  const keys = () => [...models().filter((item) => !props.lockReason?.(item)).map(modelKey), manageKey]
+  const width = () => ({ root: "w-[252px]", model: "w-[320px]", effort: "w-[176px]" })[store.view]
+  const label = (value: string | undefined) => effortLabel(language, value)
+  const chevron = () => (language.direction() === "rtl" ? "chevron-left" : "chevron-right")
 
   const close = (after?: () => void) => {
     dismiss.preventTriggerRestore()
@@ -96,14 +103,19 @@ export const ModelSelectorPopoverView: Component<{
     store.active ? contentRef?.querySelector<HTMLElement>(`[data-option-key="${CSS.escape(store.active)}"]`) : undefined
 
   const setView = (view: View) => {
-    if (view === "model")
+    if (view === "model") {
+      const current = selected()
+
+      const active =
+        current && !props.lockReason?.(current) ? current : models().find((item) => !props.lockReason?.(item))
+
       setStore({
         view,
         search: "",
-        active: selected() ? modelKey(selected()!) : models()[0] ? modelKey(models()[0]) : manageKey,
+        active: active ? modelKey(active) : manageKey,
         loading: false,
       })
-    else setStore({ view, active: "", loading: false })
+    } else setStore({ view, active: "", loading: false })
 
     if (view === "model") focusSearch()
 
@@ -128,7 +140,7 @@ export const ModelSelectorPopoverView: Component<{
   }
 
   const setSearch = (value: string) => {
-    const first = props.models(value)[0]
+    const first = props.models(value).find((item) => !props.lockReason?.(item))
     setStore({ search: value, active: first ? modelKey(first) : manageKey })
   }
 
@@ -144,7 +156,7 @@ export const ModelSelectorPopoverView: Component<{
   }
 
   const selectActive = () => {
-    const item = models().find((item) => modelKey(item) === store.active)
+    const item = models().find((item) => modelKey(item) === store.active && !props.lockReason?.(item))
 
     if (item) {
       close(() => props.select(item))
@@ -181,12 +193,19 @@ export const ModelSelectorPopoverView: Component<{
   })
 
   return (
-    <Menu open={store.open} modal={false} placement="top-end" gutter={8} flip={false} onOpenChange={setOpen}>
+    <Menu
+      open={store.open}
+      modal={false}
+      placement={language.direction() === "rtl" ? "top-start" : "top-end"}
+      gutter={8}
+      flip={false}
+      onOpenChange={setOpen}
+    >
       <Menu.Trigger as={props.trigger} />
       <Menu.Portal>
         <Menu.Content
           ref={(element: HTMLDivElement) => (contentRef = element)}
-          dir="ltr"
+          dir={language.direction()}
           data-slot="model-selector-menu"
           class={`${surface} shadow-[0_20px_44px_rgba(0,0,0,0.42)] ${width()} max-w-[calc(100vw-16px)]`}
           onPointerDownOutside={dismiss.preventTriggerRestore}
@@ -203,7 +222,7 @@ export const ModelSelectorPopoverView: Component<{
                 aria-pressed={props.auto ? true : undefined}
                 onClick={() => close(() => props.onAuto?.(!props.auto))}
               >
-                <span class="w-[52px] shrink-0 text-v2-text-text-faint">{language.t("dialog.model.auto")}</span>
+                <span class="w-[60px] shrink-0 text-v2-text-text-faint">{language.t("dialog.model.auto")}</span>
                 <span class="min-w-0 flex-1 truncate text-end text-v2-text-text-contrast">
                   {props.auto ? language.t("dialog.model.auto.on") : language.t("dialog.model.auto.off")}
                 </span>
@@ -212,23 +231,26 @@ export const ModelSelectorPopoverView: Component<{
                 </Show>
               </button>
               <button type="button" data-slot="model-selector-row" class={menuRow} onClick={() => setView("model")}>
-                <span class="w-[52px] shrink-0 text-v2-text-text-faint">Model</span>
-                <span class="min-w-0 flex-1 truncate text-v2-text-text-contrast">
+                <span class="w-[60px] shrink-0 text-v2-text-text-faint">{language.t("composer.model.current")}</span>
+                <span
+                  class="min-w-0 flex-1 truncate text-v2-text-text-contrast"
+                  title={selected()?.name ?? props.current}
+                >
                   {selected()?.name ?? props.current}
                 </span>
                 <Show when={effort()}>
                   {(value) => (
-                    <span class="shrink-0 rounded-[4px] bg-v2-background-bg-layer-03 px-1.5 py-0.5 text-[11px] font-[530] capitalize leading-4 text-v2-text-text-muted">
-                      {value()}
+                    <span class="shrink-0 rounded-[4px] bg-v2-background-bg-layer-03 px-1.5 py-0.5 text-[11px] font-[530] leading-4 text-v2-text-text-muted">
+                      {label(value())}
                     </span>
                   )}
                 </Show>
-                <Icon name="chevron-right" size="small" class="shrink-0 text-v2-icon-icon-faint" />
+                <Icon name={chevron()} size="small" class="shrink-0 text-v2-icon-icon-faint" />
               </button>
               <button type="button" data-slot="model-selector-row" class={menuRow} onClick={() => setView("effort")}>
-                <span class="w-[52px] shrink-0 text-v2-text-text-faint">Effort</span>
-                <span class="min-w-0 flex-1 truncate text-end text-v2-text-text-contrast">{effortLabel(effort())}</span>
-                <Icon name="chevron-right" size="small" class="shrink-0 text-v2-icon-icon-faint" />
+                <span class="w-[60px] shrink-0 text-v2-text-text-faint">{language.t("composer.model.effort")}</span>
+                <span class="min-w-0 flex-1 truncate text-end text-v2-text-text-contrast">{label(effort())}</span>
+                <Icon name={chevron()} size="small" class="shrink-0 text-v2-icon-icon-faint" />
               </button>
             </div>
           </Show>
@@ -243,7 +265,10 @@ export const ModelSelectorPopoverView: Component<{
                 <Show when={selected()?.provider}>
                   {(provider) => <ProviderModelIcon provider={provider()} class="shrink-0 text-v2-icon-icon-base" />}
                 </Show>
-                <span class="min-w-0 flex-1 truncate text-[12px] font-[530] leading-4 tracking-[-0.02px] text-v2-text-text-contrast">
+                <span
+                  class="min-w-0 flex-1 truncate text-[12px] font-[530] leading-4 tracking-[-0.02px] text-v2-text-text-contrast"
+                  title={selected()?.name ?? props.current}
+                >
                   {selected()?.name ?? props.current}
                 </span>
                 <Show when={props.auto}>
@@ -257,8 +282,8 @@ export const ModelSelectorPopoverView: Component<{
                 <input
                   ref={(el) => (searchRef = el)}
                   value={store.search}
-                  placeholder="Search models..."
-                  aria-label="Search models..."
+                  placeholder={language.t("composer.model.search.placeholder")}
+                  aria-label={language.t("composer.model.search.placeholder")}
                   class="h-8 min-w-0 flex-1 border-0 bg-transparent text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
                   spellcheck={false}
                   autocorrect="off"
@@ -335,7 +360,7 @@ export const ModelSelectorPopoverView: Component<{
                               {(tooltip) => (
                                 <Tooltip
                                   class="w-full"
-                                  placement="left-start"
+                                  placement={language.direction() === "rtl" ? "right-start" : "left-start"}
                                   gutter={6}
                                   openDelay={0}
                                   value={tooltip()(item)}
@@ -355,6 +380,25 @@ export const ModelSelectorPopoverView: Component<{
               <button
                 type="button"
                 data-slot="model-selector-row"
+                data-action="model-selector-refresh"
+                data-option-key="action:refresh"
+                class={row}
+                classList={{ "opacity-60": props.refreshing }}
+                disabled={props.refreshing}
+                onClick={() => void props.onRefresh?.()}
+              >
+                <Show when={props.refreshing} fallback={<Icon name="refresh" size="small" />}>
+                  <Spinner class="size-3.5 shrink-0" />
+                </Show>
+                <span class="min-w-0 flex-1 truncate text-v2-text-text-contrast">
+                  {props.refreshing
+                    ? language.t("dialog.model.manage.refreshing")
+                    : language.t("dialog.model.refresh")}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-slot="model-selector-row"
                 data-option-key={manageKey}
                 class={row}
                 classList={{ "bg-v2-overlay-simple-overlay-hover": store.active === manageKey }}
@@ -362,7 +406,7 @@ export const ModelSelectorPopoverView: Component<{
                 onClick={() => close(props.onManage)}
               >
                 <Icon name="outline-sliders" size="small" />
-                <span class="min-w-0 flex-1 truncate text-v2-text-text-contrast">Manage models</span>
+                <span class="min-w-0 flex-1 truncate text-v2-text-text-contrast">{language.t("dialog.model.manage")}</span>
               </button>
             </div>
           </Show>
@@ -381,7 +425,9 @@ export const ModelSelectorPopoverView: Component<{
                 <For each={effortOptions()}>
                   {(item) => {
                     const active = () =>
-                      item === "default" ? effort() === undefined : effortLabel(effort()).toLowerCase() === item
+                      item === "default"
+                        ? effort() === undefined
+                        : effort()?.toLowerCase() === item.toLowerCase()
 
                     return (
                       <button
@@ -394,8 +440,8 @@ export const ModelSelectorPopoverView: Component<{
                           })
                         }
                       >
-                        <span class="min-w-0 flex-1 truncate capitalize text-v2-text-text-contrast">
-                          {effortLabel(item === "default" ? undefined : item)}
+                        <span class="min-w-0 flex-1 truncate text-v2-text-text-contrast">
+                          {label(item === "default" ? undefined : item)}
                         </span>
                         <Show when={active()}>
                           <Icon name="check" size="small" class="shrink-0 text-v2-icon-icon-base" />
@@ -414,13 +460,22 @@ export const ModelSelectorPopoverView: Component<{
 
   function optionHandlers(item: ModelItem) {
     const key = modelKey(item)
+    const reason = props.lockReason?.(item)
+    const locked = !!reason
 
     return {
       item,
-      active: store.active === key,
+      active: !locked && store.active === key,
       selected: props.current === key,
-      onHover: () => setStore("active", key),
-      onSelect: () => close(() => props.select(item)),
+      locked,
+      lockTitle: reason ? language.t(modelLockKey(reason)) : undefined,
+      onHover: () => {
+        if (!locked) setStore("active", key)
+      },
+      onSelect: () => {
+        if (locked) return
+        close(() => props.select(item))
+      },
     }
   }
 }
@@ -431,6 +486,8 @@ const ModelOption: Component<{
   item: ModelItem
   active: boolean
   selected: boolean
+  locked?: boolean
+  lockTitle?: string
   onHover: () => void
   onSelect: () => void
 }> = (props) => {
@@ -442,12 +499,25 @@ const ModelOption: Component<{
       data-slot="model-selector-row"
       data-option-key={modelKey(props.item)}
       data-selected-model={props.selected ? true : undefined}
-      class={`${row} scroll-my-6`}
+      data-locked={props.locked ? true : undefined}
+      disabled={props.locked}
+      aria-disabled={props.locked ? "true" : undefined}
+      title={props.locked ? props.lockTitle : props.item.name}
+      class={`${rowBase} scroll-my-6 ${
+        props.locked
+          ? "cursor-not-allowed opacity-60"
+          : "hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover"
+      }`}
       classList={{ "bg-v2-overlay-simple-overlay-hover": props.active }}
       onMouseEnter={props.onHover}
       onClick={props.onSelect}
     >
       <span class="min-w-0 flex-1 truncate text-v2-text-text-contrast">{props.item.name}</span>
+      <Show when={props.locked}>
+        <Badge class="shrink-0" title={props.lockTitle}>
+          {language.t("model.lock.badge")}
+        </Badge>
+      </Show>
       <Show when={isFreeModel(props.item)}>
         <Badge class="shrink-0">{language.t("model.tag.free")}</Badge>
       </Show>

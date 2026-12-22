@@ -1,16 +1,19 @@
 import { app } from "electron"
-import { Effect, FileSystem, Option, Path } from "effect"
+import { Effect, FileSystem, Option, Path, Predicate } from "effect"
 import { scoped } from "../native/logging"
 import { hasExistingAppState } from "../storage/install-state"
 import { FIRST_LAUNCH_ONBOARDING_COMPLETE_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
-import { nativeT } from "../native/translations"
+
+// Keep the folder name stable regardless of the chosen UI language: the sidebar localizes the
+// default project's label, while the path stays recognizable in file managers and server logs.
+const DEFAULT_PROJECT_NAME = "Elhadry Project"
 
 export const initializeFirstLaunchOnboarding = Effect.fn("Onboarding.initialize")(function* (userDataPath: string) {
   const store = getStore()
   const current = store.get(FIRST_LAUNCH_ONBOARDING_COMPLETE_KEY)
 
-  if (typeof current === "boolean") return current
+  if (Predicate.isBoolean(current)) return current
 
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -49,9 +52,7 @@ export const finishFirstLaunchOnboarding = Effect.fn("Onboarding.finish")(functi
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
-  const defaultProject = createDefaultProject
-    ? path.join(app.getPath("documents"), nativeT("desktop.onboarding.defaultProject"))
-    : null
+  const defaultProject = createDefaultProject ? path.join(app.getPath("documents"), DEFAULT_PROJECT_NAME) : null
 
   if (defaultProject) yield* fs.makeDirectory(defaultProject, { recursive: true })
 

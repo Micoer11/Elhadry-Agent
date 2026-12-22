@@ -252,10 +252,16 @@ export type MessageRemoved = typeof MessageRemoved.Type
 
 // Attachment bytes are inline base64 in the message, so removing a file is a rewrite of the projected files array.
 // Indexes address the array order that the client sees; the projector drops the same indexes from every stored copy.
+// Path references live in `metadata.attachments` and are addressed separately so one request can drop either kind.
 export const MessageFilesRemoved = Event.durable({
   type: "session.message.files.removed",
   ...options,
-  schema: { ...Base, messageID: SessionMessage.ID, indexes: Schema.Array(NonNegativeInt) },
+  schema: {
+    ...Base,
+    messageID: SessionMessage.ID,
+    indexes: Schema.Array(NonNegativeInt),
+    references: Schema.Array(NonNegativeInt).pipe(optional),
+  },
 })
 export type MessageFilesRemoved = typeof MessageFilesRemoved.Type
 

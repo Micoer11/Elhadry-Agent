@@ -1,4 +1,4 @@
-import { ImagePreview } from "@elhadry/ui/image-preview"
+import { ImagePreview, VideoPreview } from "@elhadry/ui/image-preview"
 import { useDialog } from "@elhadry/ui/context/dialog"
 import type { ReferenceInfo } from "@elhadry/client/promise"
 import type { Links, MountedSession } from "@elhadry/gui-extensions/sdk"
@@ -17,7 +17,7 @@ import { useWorkspaceLocation } from "@/workspaces/location"
 import { resolveBlobUrl } from "@/runtime/persistence/drafts"
 import { useData, useServer } from "@/runtime/server/current"
 import { showToast } from "@/shell/notifications/toast"
-import { formatServerError } from "@/runtime/server/errors"
+import { formatModelLockedError, formatServerError, modelLockedReason } from "@/runtime/server/errors"
 import { Skill } from "@elhadry/schema/skill"
 import type { ComposerAdapter, ComposerControls, ComposerQueue } from "./adapter"
 import { isAttachment } from "./prompt-parts"
@@ -25,7 +25,9 @@ import type { PromptHistoryComment } from "./history/entry"
 import { createComposerHistory } from "./history/store"
 import { createComposerSubmit } from "./submit"
 import { useAttachmentDestination } from "./attachments/destination"
+import { composerMediaKind } from "./attachments/media-kind"
 import { parseClientSlashCommand } from "./client-slash-command"
+import { effortLabel } from "./effort"
 
 export type ComposerModel = ComposerEditorModel & {
   readonly model: ComposerControls["model"]
@@ -329,8 +331,14 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     },
     openAttachment: (attachment) => {
       if (attachment.type !== "image") return
+      const kind = composerMediaKind(attachment.mime, attachment.filename)
+
+      if (!kind) return
       void resolveBlobUrl(attachment.blob).then((src) => {
-        if (src) dialog.show(() => createComponent(ImagePreview, { src, alt: attachment.filename }))
+        if (!src) return
+        dialog.show(() =>
+          createComponent(kind === "video" ? VideoPreview : ImagePreview, { src, alt: attachment.filename }),
+        )
       })
     },
     openContext(key) {
@@ -393,7 +401,8 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
         return agents.visible && agents.options.length > 0
           ? {
-              options: () => adapter.controls().agents.options.map((name) => ({ id: name, label: name })),
+              options: () =>
+                adapter.controls().agents.options.map((name) => ({ id: name, label: agentLabel(language, name) })),
               current: () => adapter.controls().agents.current,
               onSelect: (value: string) => adapter.controls().agents.select(value),
               keybind: () => command.keybindParts("agent.cycle"),
@@ -401,7 +410,11 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
           : undefined
       },
       variant: {
-        options: () => variants().map((value) => ({ id: value, label: value })),
+        options: () =>
+          variants().map((value) => ({
+            id: value,
+            label: value === "default" ? language.t("composer.model.effort.default") : effortLabel(language, value),
+          })),
         current: () => adapter.controls().model.selection.variant.current() ?? "default",
         onSelect: (value) => adapter.controls().model.selection.variant.set(value === "default" ? undefined : value),
         keybind: () => command.keybindParts("model.variant.cycle"),
@@ -467,7 +480,21 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   return controller as ComposerModel
 }
 
+function agentLabel(language: ReturnType<typeof useLanguage>, name: string) {
+  if (name === "build") return language.tDynamic("composer.agent.build", name)
+
+  if (name === "plan") return language.tDynamic("composer.agent.plan", name)
+
+  if (name === "ask") return language.tDynamic("composer.agent.ask", name)
+
+  return name
+}
+
 function composerErrorMessage(language: ReturnType<typeof useLanguage>, cause: unknown) {
+  const locked = modelLockedReason(cause)
+
+  if (locked) return formatModelLockedError(locked, language.t)
+
   if (Predicate.hasProperty(cause, "message") && Predicate.isString(cause.message)) return cause.message
 
   if (

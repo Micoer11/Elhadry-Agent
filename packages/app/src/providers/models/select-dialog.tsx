@@ -16,6 +16,7 @@ import { ModelTooltip } from "./tooltip"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { useData } from "@/runtime/server/current"
+import { showToast } from "@/shell/notifications/toast"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { decode64 } from "@/runtime/persistence/base64"
 import { matchesModelSearch } from "./search"
@@ -28,6 +29,7 @@ import {
 } from "@/providers/models/provider-group"
 import { consoleProviderName } from "@/providers/catalog/console"
 import { ModelSelectorPopoverView } from "./popover-view"
+import { modelLockKey } from "./lock"
 import "@/settings/settings.css"
 import "./select-dialog.css"
 
@@ -102,12 +104,17 @@ const ModelList: Component<{
   let scrollRef: HTMLDivElement | undefined
 
   const setSearch = (value: string) => {
-    const first = controller.models(value).find((item) => value.length > 0 || !store.collapsed[item.provider.id])
+    const first = controller
+      .models(value)
+      .find((item) => !controller.lockReason(item) && (value.length > 0 || !store.collapsed[item.provider.id]))
+
     setStore({ search: value, active: first ? modelKey(first) : "" })
   }
 
   const moveActive = (delta: number) => {
-    const keys = visibleModels().map(modelKey)
+    const keys = visibleModels()
+      .filter((item) => !controller.lockReason(item))
+      .map(modelKey)
 
     if (keys.length === 0) return
     const index = keys.indexOf(store.active)
@@ -121,7 +128,7 @@ const ModelList: Component<{
   }
 
   const selectActive = () => {
-    const item = visibleModels().find((item) => modelKey(item) === store.active)
+    const item = visibleModels().find((item) => modelKey(item) === store.active && !controller.lockReason(item))
 
     if (item) controller.select(item)
   }
@@ -130,44 +137,73 @@ const ModelList: Component<{
     return (
       <SettingsList variant="catalog">
         <For each={props.items}>
-          {(item) => (
-            <button
-              type="button"
-              data-component="settings-row"
-              data-option-key={modelKey(item)}
-              aria-pressed={controller.current() === modelKey(item)}
-              class="-mx-4 w-[calc(100%+32px)] px-4 text-start first:rounded-t-lg last:rounded-b-lg hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
-              classList={{ "bg-v2-overlay-simple-overlay-hover": store.active === modelKey(item) }}
-              onMouseEnter={() => setStore("active", modelKey(item))}
-              onMouseLeave={() => setStore("active", "")}
-              onClick={() => controller.select(item)}
-            >
-              <div data-slot="settings-row-copy">
-                <div data-slot="settings-row-title" class="flex items-center gap-2">
-                  <Tooltip
-                    inactive={props.mobile}
-                    placement="left-start"
-                    gutter={12}
-                    openDelay={0}
-                    value={<ModelTooltip model={item} latest={item.latest} free={isFreeModel(item)} v2 />}
-                  >
-                    <span class="min-w-0 truncate">{item.name}</span>
-                  </Tooltip>
-                  <Show when={isFreeModel(item)}>
-                    <Badge class="shrink-0">{language.t("model.tag.free")}</Badge>
-                  </Show>
-                  <Show when={item.latest}>
-                    <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>
+          {(item) => {
+            const lock = createMemo(() => controller.lockReason(item))
+
+            const lockTitle = () => {
+              const reason = lock()
+
+              return reason ? language.t(modelLockKey(reason)) : undefined
+            }
+
+            return (
+              <button
+                type="button"
+                data-component="settings-row"
+                data-option-key={modelKey(item)}
+                data-locked={lock() ? true : undefined}
+                disabled={!!lock()}
+                aria-disabled={lock() ? "true" : undefined}
+                aria-pressed={controller.current() === modelKey(item)}
+                title={lockTitle()}
+                class="-mx-4 w-[calc(100%+32px)] px-4 text-start first:rounded-t-lg last:rounded-b-lg focus-visible:outline-none"
+                classList={{
+                  "hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover": !lock(),
+                  "cursor-not-allowed opacity-60": !!lock(),
+                  "bg-v2-overlay-simple-overlay-hover": !lock() && store.active === modelKey(item),
+                }}
+                onMouseEnter={() => {
+                  if (!lock()) setStore("active", modelKey(item))
+                }}
+                onMouseLeave={() => {
+                  if (!lock()) setStore("active", "")
+                }}
+                onClick={() => {
+                  if (!lock()) controller.select(item)
+                }}
+              >
+                <div data-slot="settings-row-copy">
+                  <div data-slot="settings-row-title" class="flex items-center gap-2">
+                    <Tooltip
+                      inactive={props.mobile}
+                      placement="left-start"
+                      gutter={12}
+                      openDelay={0}
+                      value={<ModelTooltip model={item} latest={item.latest} free={isFreeModel(item)} v2 />}
+                    >
+                      <span class="min-w-0 truncate">{item.name}</span>
+                    </Tooltip>
+                    <Show when={lock()}>
+                      <Badge class="shrink-0" title={lockTitle()}>
+                        {language.t("model.lock.badge")}
+                      </Badge>
+                    </Show>
+                    <Show when={isFreeModel(item)}>
+                      <Badge class="shrink-0">{language.t("model.tag.free")}</Badge>
+                    </Show>
+                    <Show when={item.latest}>
+                      <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>
+                    </Show>
+                  </div>
+                </div>
+                <div data-slot="settings-row-control" class="size-4">
+                  <Show when={controller.current() === modelKey(item)}>
+                    <Icon name="check" size="small" class="shrink-0 text-v2-icon-icon-base" />
                   </Show>
                 </div>
-              </div>
-              <div data-slot="settings-row-control" class="size-4">
-                <Show when={controller.current() === modelKey(item)}>
-                  <Icon name="check" size="small" class="shrink-0 text-v2-icon-icon-base" />
-                </Show>
-              </div>
-            </button>
-          )}
+              </button>
+            )
+          }}
         </For>
       </SettingsList>
     )
@@ -254,6 +290,7 @@ export function ModelSelectorPopover(props: {
   onClose?: () => void
 }) {
   const dialog = useDialog()
+  const language = useLanguage()
   const mobile = createMediaQuery("(max-width: 767px)")
   const data = useData()
   const location = useWorkspaceLocation()
@@ -263,6 +300,23 @@ export function ModelSelectorPopover(props: {
     provider: () => props.provider,
     onSelect: () => props.onClose?.(),
   })
+
+  const [refreshState, setRefreshState] = createStore<{ refreshing: boolean }>({ refreshing: false })
+
+  const refreshCatalog = async () => {
+    if (refreshState.refreshing) return
+    setRefreshState("refreshing", true)
+
+    try {
+      const refreshed = await controller.refreshCatalog()
+
+      if (!refreshed) showToast({ title: language.t("dialog.model.manage.refreshFailed"), variant: "error" })
+    } catch {
+      showToast({ title: language.t("dialog.model.manage.refreshFailed"), variant: "error" })
+    } finally {
+      setRefreshState("refreshing", false)
+    }
+  }
 
   const chatgptPlan = () => {
     if (!controller.current()?.startsWith("openai:")) return false
@@ -310,10 +364,13 @@ export function ModelSelectorPopover(props: {
           onManage={manage}
           onClose={() => props.onClose?.()}
           onOpen={refreshModels}
+          onRefresh={refreshCatalog}
+          refreshing={refreshState.refreshing}
           variant={() => props.model?.variant.current()}
           variants={() => props.model?.variant.list() ?? []}
           onVariant={(value) => props.model?.variant.set(value)}
           refresh={() => props.model?.variant.refresh()}
+          lockReason={(item) => controller.lockReason(item)}
           optionTooltip={(item) => <ModelTooltip model={item} latest={item.latest} free={isFreeModel(item)} v2 />}
           providerIcon={(group) => <ProviderModelIcon provider={group.items[0].provider} class="shrink-0" />}
           providerLabel={(group) => {
@@ -335,6 +392,8 @@ export function ModelSelectorPopover(props: {
         onClose={() => props.onClose?.()}
         onOpen={refreshModels}
         onManage={manage}
+        onRefresh={refreshCatalog}
+        refreshing={refreshState.refreshing}
       />{" "}
     </Show>
   )
@@ -348,6 +407,8 @@ function ModelSelectorDrawer(props: {
   onClose: () => void
   onOpen?: () => void
   onManage: () => void
+  onRefresh?: () => void | Promise<void>
+  refreshing?: boolean
   onConnect?: () => void
 }) {
   const language = useLanguage()
@@ -443,6 +504,17 @@ function ModelSelectorDrawer(props: {
                 <Button
                   variant="ghost"
                   class="w-full !h-10 !justify-start"
+                  icon="refresh"
+                  disabled={props.refreshing}
+                  onClick={() => void props.onRefresh?.()}
+                >
+                  {props.refreshing
+                    ? language.t("dialog.model.manage.refreshing")
+                    : language.t("dialog.model.refresh")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  class="w-full !h-10 !justify-start"
                   icon="outline-sliders"
                   onClick={() => setStore({ open: false, action: "manage", restoreTrigger: false })}
                 >
@@ -519,7 +591,10 @@ function createModelSelectorController(input: {
 
       return value ? modelKey(value) : undefined
     },
+    lockReason: (item: ModelItem) => model.lockReason?.(item.provider.id),
+    refreshCatalog: () => model.refreshCatalog(),
     select: (item: ModelItem) => {
+      if (model.lockReason?.(item.provider.id)) return
       model.set({ modelID: item.id, providerID: item.provider.id }, { recent: true })
       input.onSelect()
     },

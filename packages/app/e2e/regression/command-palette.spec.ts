@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { captureConsoleWarnings, openCommandPalette, paletteSession } from "../utils/command-palette"
+import { openSidebarSession } from "../utils/workspace"
 
 test.use({ serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] })
 
@@ -22,24 +23,8 @@ test("copies the session ID while file and session searches are still pending", 
   release.resolve()
 })
 
-test("home commands do not wait for session search", async ({ page }) => {
-  const { dialog, input } = await openCommandPalette(page, true)
-  const release = Promise.withResolvers<void>()
-  await page.route("**/api/session?*", async (route) => {
-    await release.promise
-    await route.fallback()
-  })
-  await input.fill("open settings")
-  await expect(dialog.getByRole("option")).toHaveCount(1)
-  await expect(dialog.getByRole("option", { name: /^Open settings/ })).toHaveAttribute("aria-selected", "true")
-  await input.press("Enter")
-  await expect(page).toHaveURL("/settings")
-  await expect(page.getByTestId("settings-screen").getByRole("tab", { name: "Preferences", exact: true })).toBeVisible()
-  release.resolve()
-})
-
 test("lists recent sessions before a query is entered", async ({ page }) => {
-  const { dialog } = await openCommandPalette(page, true)
+  const { dialog } = await openCommandPalette(page)
   const session = dialog.getByRole("option", { name: /Palette fixture session/ })
   await expect(dialog.getByText("Recent sessions", { exact: true })).toBeVisible()
   await expect(session).toHaveAttribute("aria-selected", "false")
@@ -176,13 +161,9 @@ test("keeps a keyboard-selected file when session results arrive later", async (
 
 test("navigation replaces commands without retaining disposed owners", async ({ page }) => {
   const warnings = captureConsoleWarnings(page)
-  const palette = await openCommandPalette(page, true)
+  const palette = await openCommandPalette(page)
   await palette.input.press("Escape")
   await expect(palette.dialog).toHaveCount(0)
-  await page
-    .getByRole("region", { name: "Recent sessions" })
-    .getByRole("button", { name: /Palette fixture session/ })
-    .click()
   const editor = page.locator('[data-component="composer-editor"]')
   await expect(editor).toBeEditable()
   await page.keyboard.press("ControlOrMeta+t")
@@ -199,13 +180,16 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
   await expect(dialog.getByRole("option", { name: "Copy Session ID", exact: true })).toHaveCount(0)
   await dialog.getByRole("textbox").press("Escape")
   await expect(dialog).toHaveCount(0)
-  const tabs = page.locator("[data-titlebar-tab-link]")
-  await tabs.filter({ hasText: paletteSession.title }).click()
+  await openSidebarSession(page, paletteSession.title)
   await expect(page.getByRole("heading", { name: paletteSession.title, exact: true })).toBeVisible()
 
-  for (const count of [3, 4]) {
-    await page.getByRole("button", { name: "New session", exact: true }).click()
-    await expect(tabs).toHaveCount(count)
+  let previousURL = page.url()
+
+  for (const _ of [3, 4]) {
+    await page.locator('[data-action="sidebar-new-session"]').click()
+    await expect(page).toHaveURL(/\/new-session\?draftId=/)
+    expect(page.url()).not.toBe(previousURL)
+    previousURL = page.url()
     await expect(editor).toBeEditable()
   }
 
@@ -213,15 +197,10 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
   await page.locator('[data-slot="mobile-tabs-trigger"]').click()
   await expect(page.locator('[data-slot="mobile-tabs-drawer"] [data-titlebar-tab-link]')).toHaveCount(4)
   await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(page.locator('[data-slot="titlebar-tabs"] [data-titlebar-tab-link]')).toHaveCount(4)
-  const active = new URL(page.url())
-  const closing = page.locator(`[data-titlebar-tab-link][href="${active.pathname}${active.search}"]`)
-  await expect(closing).toHaveCount(1)
+  const closingURL = page.url()
   await page.keyboard.press("ControlOrMeta+w")
-  await expect(tabs).toHaveCount(3)
-  await expect(closing).toHaveCount(0)
-  await expect(tabs.filter({ hasText: paletteSession.title })).toHaveCount(1)
-  await tabs.filter({ hasText: paletteSession.title }).click()
+  await expect(page).not.toHaveURL(closingURL)
+  await openSidebarSession(page, paletteSession.title)
   await expect(page.getByRole("heading", { name: paletteSession.title, exact: true })).toBeVisible()
   await page.keyboard.press("ControlOrMeta+Shift+P")
   await expect(dialog.getByRole("textbox")).toBeFocused()

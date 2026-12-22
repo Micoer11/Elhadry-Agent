@@ -2,8 +2,11 @@ import { createBrowserDraftStore } from "@/runtime/persistence/drafts"
 import type { Platform } from "./platform"
 
 export function createWebPlatform(version: string) {
+  const serverUrl = getCurrentServerUrl()
+
   const platform: Platform = {
     platform: "web",
+    currentServerUrl: serverUrl,
     draftStore: createBrowserDraftStore(),
     version,
     openExternal(value) {
@@ -40,7 +43,7 @@ export function createWebPlatform(version: string) {
 
   return {
     platform,
-    currentServerUrl: getCurrentServerUrl(),
+    currentServerUrl: serverUrl,
   }
 }
 

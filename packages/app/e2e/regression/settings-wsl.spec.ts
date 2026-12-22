@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test"
 import { NO_PROVIDER, REMOTE_SERVER, SERVER, project, provider, session } from "../utils/app"
 import { mockOpenCodeServer, mockServers } from "../utils/mock-server"
 import { expectSessionTitle } from "../utils/waits"
+import { openSidebarSession, sidebarSessionRow } from "../utils/workspace"
 
 test.use({ viewport: { width: 1280, height: 900 } })
 
@@ -32,9 +33,9 @@ for (const mode of ["failed", "stopped", "ready"] as const) {
     }
 
     await expect(settings.getByRole("tab", { name: "Projects", exact: true })).toBeEnabled()
-    await connection.getByRole("button", { name: "Update OpenCode", exact: true }).click()
+    await connection.getByRole("button", { name: "Update Elhadry Agent", exact: true }).click()
     await expect(page.getByLabel("WSL actions")).toContainText("update:Ubuntu")
-    await expect(connection.getByRole("button", { name: "Update OpenCode", exact: true })).toHaveCount(0)
+    await expect(connection.getByRole("button", { name: "Update Elhadry Agent", exact: true })).toHaveCount(0)
 
     await connection.getByRole("button", { name: "More options", exact: true }).click()
     await page.getByRole("menuitem", { name: "Remove", exact: true }).click()
@@ -61,7 +62,7 @@ test("adding a WSL server while the WSL extension is down shows that WSL is unav
   await page.getByRole("menuitem", { name: "Add WSL server", exact: true }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("heading", { name: "WSL unavailable", exact: true })).toBeVisible()
-  await expect(dialog.getByText("OpenCode could not verify WSL on this machine.", { exact: true })).toBeVisible()
+  await expect(dialog.getByText("Elhadry Agent could not verify WSL on this machine.", { exact: true })).toBeVisible()
   await expect(dialog.getByText("WSL is unavailable", { exact: true })).toBeVisible()
 })
 
@@ -118,8 +119,8 @@ test("an open session's terminal follows its WSL server to the endpoint it resta
   const settings = page.getByTestId("settings-screen")
   await settings.getByRole("tab", { name: "Ubuntu", exact: true }).click()
   const connection = settings.locator('[data-component="settings-server-connection"]')
-  await connection.getByRole("button", { name: "Update OpenCode", exact: true }).click()
-  await expect(connection.getByRole("button", { name: "Update OpenCode", exact: true })).toHaveCount(0)
+  await connection.getByRole("button", { name: "Update Elhadry Agent", exact: true }).click()
+  await expect(connection.getByRole("button", { name: "Update Elhadry Agent", exact: true })).toHaveCount(0)
   await settings.getByRole("button", { name: "Back to settings" }).click()
   await settings.getByRole("button", { name: "Back to app" }).click()
   await expectSessionTitle(page, wsl.title)
@@ -153,12 +154,12 @@ test("WSL session and draft tabs outlive the extension going away until the serv
   const editor = page.locator('[data-component="composer-editor"]')
   await editor.fill("keep this draft")
   await expect(editor).toHaveText("keep this draft")
-  const tabs = page.locator("a[data-titlebar-tab-link]")
 
   const expectTabs = async () => {
-    await expect(tabs).toHaveCount(2)
-    await expect(tabs.nth(0)).toHaveAttribute("href", href)
-    await expect(tabs.nth(1)).toHaveAttribute("href", /^\/new-session\?draftId=/)
+    await expect(page).toHaveURL(/\/new-session\?draftId=/)
+    await expect(editor).toHaveText("keep this draft")
+    await expect(sidebarSessionRow(page, wsl.title)).toBeVisible()
+    await expect(sidebarSessionRow(page, wsl.title)).not.toHaveAttribute("data-active", "true")
   }
 
   await expectTabs()
@@ -169,8 +170,9 @@ test("WSL session and draft tabs outlive the extension going away until the serv
   await expect(editor).toHaveText("keep this draft")
   await extension.check()
   await expectTabs()
-  await tabs.nth(0).click()
+  await openSidebarSession(page, wsl.title)
   await expectSessionTitle(page, wsl.title)
+  await expect(sidebarSessionRow(page, wsl.title)).toHaveAttribute("data-active", "true")
 
   await page.keyboard.press("Control+,")
   const settings = page.getByTestId("settings-screen")
@@ -179,7 +181,7 @@ test("WSL session and draft tabs outlive the extension going away until the serv
   await connection.getByRole("button", { name: "More options", exact: true }).click()
   await page.getByRole("menuitem", { name: "Remove", exact: true }).click()
   await expect(page.getByLabel("WSL actions")).toHaveText("remove:wsl:Ubuntu")
-  await expect(tabs).toHaveCount(0)
+  await expect(sidebarSessionRow(page, wsl.title)).toHaveCount(0)
 })
 
 test("an SSH host that asks for sign-in again opens the dialog once per selected tab", async ({ page }) => {
@@ -217,12 +219,10 @@ test("an SSH host that asks for sign-in again opens the dialog once per selected
   await expectSessionTitle(page, box.title)
 
   // Another tab selected and this one selected again is a new selection, even while the host was ready.
-  const tabs = page.locator("a[data-titlebar-tab-link]")
   await page.getByRole("button", { name: "New session", exact: true }).click()
-  await expect(tabs).toHaveCount(2)
-  await expect(tabs.nth(1)).toHaveAttribute("href", /^\/new-session\?draftId=/)
+  await expect(page).toHaveURL(/\/new-session\?draftId=/)
   await expect(page.getByRole("heading", { name: box.title })).toHaveCount(0)
-  await tabs.nth(0).click()
+  await openSidebarSession(page, box.title)
   await expectSessionTitle(page, box.title)
   await signIn.click()
   await expect(connects).toHaveText("3")

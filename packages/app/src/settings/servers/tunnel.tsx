@@ -53,6 +53,7 @@ export const SettingsServerTunnel: Component<{ server: ServerConnection.Any }> =
     reveal: true,
     busy: false,
   })
+
   let timer: ReturnType<typeof setInterval> | undefined
 
   const origin = createMemo(() => props.server.http.url.replace("localhost", "127.0.0.1").replace(/\/+$/, ""))
@@ -82,6 +83,7 @@ export const SettingsServerTunnel: Component<{ server: ServerConnection.Any }> =
       const link = await global
         .ensureServerCtx(props.server)
         .sdk.api.tunnel.start({ origin: origin(), password: secret })
+
       setState("links", (links) => [...links.filter((current) => current.id !== link.id), link])
       // The field keeps the password that was just used; the link row shows which one it carries.
     } catch {
@@ -120,7 +122,6 @@ export const SettingsServerTunnel: Component<{ server: ServerConnection.Any }> =
   return (
     <section class="settings-section" data-component="settings-server-tunnel">
       <h3 class="settings-section-title">{language.t("settings.tunnel.title")}</h3>
-      <p class="settings-tunnel-description">{language.t("settings.tunnel.description")}</p>
 
       <div class="settings-tunnel-form">
         <label class="settings-tunnel-label" for="settings-tunnel-password">
@@ -146,7 +147,6 @@ export const SettingsServerTunnel: Component<{ server: ServerConnection.Any }> =
             <Icon name="eye" size="small" />
           </button>
         </div>
-        <span class="settings-tunnel-hint">{language.t("settings.tunnel.password.hint")}</span>
 
         <div class="settings-tunnel-actions">
           <Button size="small" disabled={state.busy} onClick={() => void create()}>

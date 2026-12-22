@@ -56,17 +56,17 @@ const patched = (page: Page) =>
 
 test("settings has its own route and returns through app history", async ({ page }) => {
   const { settings } = await open(page)
-  const home = page.getByRole("button", { name: "Home", exact: true })
+  const draft = /\/new-session\?draftId=/
   await expect(page).toHaveURL("/settings")
-  await expect(home).toHaveAttribute("aria-pressed", "false")
   await settings.getByRole("button", { name: "Back to app", exact: true }).click()
-  await expect(page).toHaveURL("/")
-  await expect(home).toHaveAttribute("aria-pressed", "true")
+  await expect(page).toHaveURL(draft)
+  await expect(settings).toBeHidden()
+  await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
   await page.keyboard.press("Control+]")
   await expect(page).toHaveURL("/settings")
-  await expect(home).toHaveAttribute("aria-pressed", "false")
-  await home.click()
-  await expect(page).toHaveURL("/")
+  await expect(settings).toBeVisible()
+  await page.keyboard.press("Control+[")
+  await expect(page).toHaveURL(draft)
   await expect(settings).toBeHidden()
 })
 
@@ -86,12 +86,12 @@ test("Ctrl+, opens settings as soon as the app loads", async ({ page }) => {
 
 test("a settings page survives refresh", async ({ page }) => {
   const { settings } = await open(page)
-  const appearance = settings.getByRole("tab", { name: "Appearance", exact: true })
-  await appearance.click()
-  await expect(page).toHaveURL("/settings?tab=appearance")
+  const notifications = settings.getByRole("tab", { name: "Notifications", exact: true })
+  await notifications.click()
+  await expect(page).toHaveURL("/settings?tab=notifications")
   await page.reload()
-  await expect(appearance).toHaveAttribute("aria-selected", "true")
-  await expect(page).toHaveURL("/settings?tab=appearance")
+  await expect(notifications).toHaveAttribute("aria-selected", "true")
+  await expect(page).toHaveURL("/settings?tab=notifications")
 })
 
 test("another server's settings page survives refresh", async ({ page }) => {
@@ -214,6 +214,25 @@ test("project list menus rename, close, edit, add, and stay inside the scrollpor
   await select.click()
   await expect(picker).toBeHidden()
   await expect(panel.getByRole("heading", { name: "added", exact: true })).toBeVisible()
+})
+
+test("the directory picker loads without newer browser APIs", async ({ page }) => {
+  await page.addInitScript(() => {
+    // Safari 16.6 has none of these APIs. Remove them before the web entry runs.
+    // SAFETY: `Partial` only makes the static method optional so `delete` type-checks; the target is the real global.
+    delete (Map as Partial<typeof Map>).groupBy
+    // SAFETY: as above, for the real global `Promise`.
+    delete (Promise as Partial<typeof Promise>).withResolvers
+    // SAFETY: as above, for the real global `Promise`.
+    delete (Promise as Partial<typeof Promise>).try
+  })
+  const { settings } = await open(page, { fileList: () => [] })
+  await settings.getByRole("tab", { name: "Projects", exact: true }).click()
+  await settings.getByRole("button", { name: "Add project", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("button", { name: "Select folder", exact: true })).toBeEnabled()
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(dialog).toBeHidden()
 })
 
 test("project settings open as a nested view that keeps its route", async ({ page }) => {
@@ -392,13 +411,12 @@ test("the new session shortcut waits for a shortcut recording, then leaves setti
   await page.keyboard.press("Control+t")
   await expect(binding).toHaveText("Ctrl+T")
   await expect(page).toHaveURL("/settings?tab=shortcuts")
-  await expect(page.locator("[data-titlebar-tab]")).toHaveCount(0)
+  await expect(page.locator('[data-component="new-session"]')).toHaveCount(0)
 
   await page.keyboard.press("Control+t")
   await expect(page).toHaveURL(/\/new-session\?draftId=.+$/)
   await expect(settings).toBeHidden()
   await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
-  await expect(page.locator('[data-titlebar-tab][data-active="true"]')).toHaveCount(1)
 })
 
 test.describe("pages open before slow data", () => {
@@ -420,7 +438,7 @@ test.describe("pages open before slow data", () => {
     inventory.release()
     await expect(settings.getByText(sandboxes[0]!, { exact: true })).toBeVisible()
     await expect(settings.getByText("12 worktrees", { exact: true })).toBeVisible()
-    // Home already listed this session; it renders while the directory reads are still held.
+    // The sidebar already listed this session; it renders while the directory reads are still held.
     await sessions.arrived
     await expect(settings.getByText("Workspace 1 session", { exact: true })).toBeVisible()
     sessions.release()
@@ -532,7 +550,7 @@ test("worktrees follow inventory events, wait for session counts, and delete by 
     return url.pathname === "/api/session" && url.searchParams.get("directory") === discovered
   })
 
-  // Home never listed this session, so only the new worktree's directory read can show it.
+  // The sidebar never listed this session, so only the new worktree's directory read can show it.
   view.sessions.push(session({ id: "ses_discovered", directory: discovered, title: "Discovered session", projectID }))
   inventory.push({ directory: discovered, strategy: "git" })
   // SAFETY: a worktree.updated event carries only the project ID, which is all the app reads from it.
@@ -721,12 +739,12 @@ for (const row of ["configured", "disabled", "failure"] as const) {
   })
 }
 
-// Zen and the Console account share the id `opencode`: the provider comes from models.dev, the
-// integration carries the account sign-in.
+// The Console account and its catalog provider share the id `opencode`: the provider comes from
+// models.dev, the integration carries the account sign-in.
 for (const row of [
   { name: "a fresh install offers the Console sign-in", paid: false, connections: [], console: true },
   {
-    name: "a stored Zen API key keeps the Console sign-in",
+    name: "a stored API key keeps the Console sign-in",
     paid: true,
     connections: [{ type: "credential", id: "cred_v1", label: "API key", method: "key" }],
     console: true,
@@ -744,7 +762,7 @@ for (const row of [
         all: [
           {
             id: "opencode",
-            name: "OpenCode Zen",
+            name: "Elhadry Console",
             models: {
               "claude-sonnet-4-6": {
                 id: "claude-sonnet-4-6",
@@ -760,14 +778,14 @@ for (const row of [
       integrations: [
         {
           id: "opencode",
-          name: "OpenCode Console",
+          name: "Elhadry Console",
           methods: [
-            { id: "device", type: "oauth", label: "OpenCode Console account" },
+            { id: "device", type: "oauth", label: "Elhadry Console account" },
             { type: "key", label: "API key (service account)" },
           ],
           connections: row.connections,
         },
-        { id: "opencode-go", name: "OpenCode Go", methods: [{ type: "key" }], connections: [] },
+        { id: "opencode-go", name: "Elhadry Go", methods: [{ type: "key" }], connections: [] },
         { id: "anthropic", name: "Anthropic", methods: [{ type: "key" }], connections: [] },
       ],
     })
@@ -775,71 +793,92 @@ for (const row of [
     await settings.getByRole("tab", { name: "Providers", exact: true }).click()
     await expect(settings.getByRole("heading", { name: "Popular providers" })).toBeVisible()
     const connected = settings.locator('[data-component="connected-providers-section"]')
+    const popular = settings.locator(".settings-section").filter({ hasText: "Popular providers" })
 
-    if (row.paid) await expect(connected.getByText("OpenCode Zen", { exact: true })).toBeVisible()
+    if (row.paid) await expect(connected.getByText("Elhadry Console", { exact: true })).toBeVisible()
 
     if (!row.paid) await expect(settings.getByText("No connected providers")).toBeVisible()
     // Anthropic only exists in the integration fixture, so its row proves the integration list has loaded.
     await expect(settings.getByText("Anthropic", { exact: true })).toBeVisible()
-    await expect(settings.getByText("OpenCode Console", { exact: true })).toHaveCount(row.console ? 1 : 0)
+    await expect(popular.getByText("Elhadry Console", { exact: true })).toHaveCount(row.console ? 1 : 0)
   })
 }
 
 const consoleIntegrations = [
   {
     id: "opencode",
-    name: "OpenCode Console",
+    name: "Elhadry Console",
     methods: [
-      { id: "device", type: "oauth", label: "OpenCode Console account" },
+      { id: "device", type: "oauth", label: "Elhadry Console account" },
       { type: "key", label: "API key (service account)" },
     ],
     connections: [],
   },
-  { id: "opencode-go", name: "OpenCode Go", methods: [{ type: "key" }], connections: [] },
+  { id: "opencode-go", name: "Elhadry Go", methods: [{ type: "key" }], connections: [] },
 ]
 
-for (const row of [
-  { provider: "OpenCode Console", connect: "Connect OpenCode Console", signIn: "Connecting to OpenCode Console" },
-  { provider: "OpenCode Go", connect: "Connect OpenCode Go", signIn: "Connecting to OpenCode Go" },
-]) {
-  test(`providers: ${row.provider} signs in from the Console intro`, async ({ page, context }) => {
-    const url = "https://auth.example.test/device?user_code=ABCD-EFGH"
-    await context.route("https://auth.example.test/**", (route) => route.fulfill({ body: "Sign in" }))
-    const { settings } = await open(page, { integrations: consoleIntegrations, onIntegrationOAuth: () => ({ url }) })
+test("providers: Elhadry Console signs in from the Console intro", async ({ page, context }) => {
+  const url = "https://auth.example.test/device?user_code=ABCD-EFGH"
+  await context.route("https://auth.example.test/**", (route) => route.fulfill({ body: "Sign in" }))
+  const { settings } = await open(page, { integrations: consoleIntegrations, onIntegrationOAuth: () => ({ url }) })
 
-    // Registered after the mock server so it sees the sign-in request first.
-    const start = await holdRoute(page, (url) => url.pathname === "/api/integration/opencode/connect/oauth", {
-      method: "POST",
-    })
-
-    await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-    await settings
-      .locator(".settings-provider-row", { hasText: row.provider })
-      .getByRole("button", { name: "Connect", exact: true })
-      .click()
-    const intro = page.getByRole("dialog", { name: row.connect, exact: true })
-    const container = page.locator('[data-slot="dialog-container"]')
-    await expect(
-      intro.getByText("Sign in with your OpenCode Console account to use the available models."),
-    ).toBeVisible()
-    await expect(intro.getByRole("button", { name: "Use API key", exact: true })).toBeVisible()
-    expect((await container.boundingBox())?.height).toBe(512)
-
-    const popup = page.waitForEvent("popup")
-    await intro.getByRole("button", { name: "Continue in the browser", exact: true }).click()
-    await start.arrived
-    await expect(intro.getByRole("button", { name: "Opening browser…", exact: true })).toBeDisabled()
-    expect((await container.boundingBox())?.height).toBe(512)
-    start.release()
-    await expect(await popup).toHaveURL(url)
-
-    const signIn = page.getByRole("dialog", { name: row.signIn, exact: true })
-    await expect(signIn.getByRole("group", { name: "Device code: ABCD-EFGH", exact: true })).toBeVisible()
-    await expect(signIn.getByRole("button", { name: "Copy sign-in link", exact: true })).toBeVisible()
-    await expect(signIn.getByRole("button", { name: "Use API key", exact: true })).toHaveCount(0)
-    await expect.poll(async () => (await container.boundingBox())?.height).toBeLessThan(512)
+  // Registered after the mock server so it sees the sign-in request first.
+  const start = await holdRoute(page, (url) => url.pathname === "/api/integration/opencode/connect/oauth", {
+    method: "POST",
   })
-}
+
+  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
+  await settings
+    .locator(".settings-provider-row", { hasText: "Elhadry Console" })
+    .getByRole("button", { name: "Connect", exact: true })
+    .click()
+  const intro = page.getByRole("dialog", { name: "Connect Elhadry Console", exact: true })
+  const container = page.locator('[data-slot="dialog-container"]')
+  await expect(
+    intro.getByText("Sign in with your Elhadry Console account to use the available models."),
+  ).toBeVisible()
+  await expect(intro.getByRole("button", { name: "Use API key", exact: true })).toBeVisible()
+  expect((await container.boundingBox())?.height).toBe(512)
+
+  const popup = page.waitForEvent("popup")
+  await intro.getByRole("button", { name: "Continue in the browser", exact: true }).click()
+  await start.arrived
+  await expect(intro.getByRole("button", { name: "Opening browser…", exact: true })).toBeDisabled()
+  expect((await container.boundingBox())?.height).toBe(512)
+  start.release()
+  await expect(await popup).toHaveURL(url)
+
+  const signIn = page.getByRole("dialog", { name: "Connecting to Elhadry Console", exact: true })
+  await expect(signIn.getByRole("group", { name: "Device code: ABCD-EFGH", exact: true })).toBeVisible()
+  await expect(signIn.getByRole("button", { name: "Copy sign-in link", exact: true })).toBeVisible()
+  await expect(signIn.getByRole("button", { name: "Use API key", exact: true })).toHaveCount(0)
+  await expect.poll(async () => (await container.boundingBox())?.height).toBeLessThan(512)
+})
+
+test("providers: Elhadry Go connects through its own API key", async ({ page }) => {
+  const keys: unknown[] = []
+
+  const { settings } = await open(page, {
+    integrations: consoleIntegrations,
+    onConnectKey: (input) => keys.push(input),
+  })
+
+  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
+  await settings
+    .locator(".settings-provider-row", { hasText: "Elhadry Go" })
+    .getByRole("button", { name: "Connect", exact: true })
+    .click()
+  const dialog = page.getByRole("dialog", { name: "Connect Elhadry Go", exact: true })
+  await expect(
+    dialog.getByText("Enter your Elhadry Go API key to connect your account and use Elhadry Go models in Elhadry Agent."),
+  ).toBeVisible()
+  await expect(dialog.getByText("Sign in with your Elhadry Console account to use the available models.")).toHaveCount(0)
+  await dialog.getByPlaceholder("API key").fill("go-key")
+  await dialog.getByRole("button", { name: "Continue", exact: true }).click()
+  await expect.poll(() => keys).toEqual([
+    expect.objectContaining({ integrationID: "opencode-go", body: expect.objectContaining({ key: "go-key" }) }),
+  ])
+})
 
 test("providers: the connect dialog lists connected providers and manages their accounts", async ({ page }) => {
   const accounts = [
@@ -934,7 +973,7 @@ test("providers: adding a Go account uses a Go key, and a lone sign-in starts on
       ...consoleIntegrations.filter((integration) => integration.id !== "opencode-go"),
       {
         id: "opencode-go",
-        name: "OpenCode Go",
+        name: "Elhadry Go",
         methods: [{ type: "key" }],
         connections: [{ type: "credential", id: "cred_go", label: "Go key", method: "key" }],
       },
@@ -1037,10 +1076,10 @@ test("providers: the account options rename and remove the active account", asyn
   await expect.poll(() => removed).toEqual(["cred_work"])
 })
 
-test("providers: switching to a Zen API key does not wait for a Console workspace", async ({ page }) => {
+test("providers: switching to an API key does not wait for a Console workspace", async ({ page }) => {
   const accounts = [
     { type: "credential", id: "cred_console", label: "Anomaly", method: "oauth" },
-    { type: "credential", id: "cred_zen", label: "Zen key", method: "key" },
+    { type: "credential", id: "cred_zen", label: "API key", method: "key" },
   ]
 
   const state = { active: "cred_console" }
@@ -1060,7 +1099,7 @@ test("providers: switching to a Zen API key does not wait for a Console workspac
             all: [
               {
                 id: "opencode",
-                name: "OpenCode Zen",
+                name: "Elhadry Console",
                 models: { paid: { id: "paid", name: "Paid", cost: { input: 3 } } },
               },
             ],
@@ -1070,8 +1109,8 @@ test("providers: switching to a Zen API key does not wait for a Console workspac
     integrations: () => [
       {
         id: "opencode",
-        name: "OpenCode Console",
-        methods: [{ id: "device", type: "oauth", label: "OpenCode Console account" }],
+        name: "Elhadry Console",
+        methods: [{ id: "device", type: "oauth", label: "Elhadry Console account" }],
         connections: accounts.toSorted((a, b) => Number(b.id === state.active) - Number(a.id === state.active)),
       },
     ],
@@ -1081,7 +1120,7 @@ test("providers: switching to a Zen API key does not wait for a Console workspac
   })
 
   await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-  const trigger = settings.getByRole("button", { name: "Manage OpenCode Console accounts", exact: true })
+  const trigger = settings.getByRole("button", { name: "Manage Elhadry Console accounts", exact: true })
   await expect(trigger).toHaveText("Anomaly")
   await trigger.click()
 
@@ -1091,16 +1130,14 @@ test("providers: switching to a Zen API key does not wait for a Console workspac
     if (request.method() === "GET" && new URL(request.url()).pathname === "/api/provider")
       catalogReads.push(request.url())
   })
-  await page.getByRole("menuitemradio", { name: "Zen key", exact: true }).click()
-  await expect(page.getByText("OpenCode Console account switched")).toBeVisible()
+  await page.getByRole("menuitemradio", { name: "API key", exact: true }).click()
+  await expect(page.getByText("Elhadry Console account switched")).toBeVisible()
   // One refresh after the switch; a Console workspace poll would keep reading the catalog.
   expect(catalogReads).toHaveLength(1)
 })
 
-test("providers: connecting OpenCode Go keeps the Console row in place", async ({ page, context }) => {
-  await context.route("https://auth.example.test/**", (route) => route.fulfill({ body: "Sign in" }))
-
-  // After the sign-in the server reloads the workspace, briefly serving only the free catalog.
+test("providers: connecting Elhadry Go keeps the Console row in place", async ({ page }) => {
+  // After the connection the server reloads the workspace, briefly serving only the free catalog.
   const state = { authorized: false, pendingReads: 0 }
 
   const workspace = {
@@ -1122,7 +1159,7 @@ test("providers: connecting OpenCode Go keeps the Console row in place", async (
     if (!state.authorized) return workspace
 
     return {
-      all: [...workspace.all, { id: "opencode-go", integrationID: "opencode-go", name: "OpenCode Go", models: {} }],
+      all: [...workspace.all, { id: "opencode-go", integrationID: "opencode-go", name: "Elhadry Go", models: {} }],
       connected: [...workspace.connected, "opencode-go"],
       default: {},
     }
@@ -1133,49 +1170,46 @@ test("providers: connecting OpenCode Go keeps the Console row in place", async (
     integrations: () => [
       {
         id: "opencode",
-        name: "OpenCode Console",
-        methods: [{ id: "device", type: "oauth", label: "OpenCode Console account" }],
+        name: "Elhadry Console",
+        methods: [{ id: "device", type: "oauth", label: "Elhadry Console account" }],
         connections: [{ type: "credential", id: "cred_console", label: "Anomaly", method: "oauth" }],
       },
       {
         id: "opencode-go",
-        name: "OpenCode Go",
+        name: "Elhadry Go",
         methods: [{ type: "key" }],
-        connections: state.authorized ? [{ type: "credential", id: "cred_go", label: "Anomaly", method: "oauth" }] : [],
+        connections: state.authorized ? [{ type: "credential", id: "cred_go", label: "Anomaly", method: "key" }] : [],
       },
     ],
-    onIntegrationOAuth: () => ({ url: "https://auth.example.test/device?user_code=GOGO-1234" }),
-    onIntegrationOAuthStatus: () => {
+    onConnectKey: () => {
       if (!state.authorized) {
         state.authorized = true
         state.pendingReads = 3
       }
-
-      return "complete"
     },
   })
 
   await settings.getByRole("tab", { name: "Providers", exact: true }).click()
   const connected = settings.locator('[data-component="connected-providers-section"]')
-  await expect(connected.getByText("OpenCode Console", { exact: true })).toBeVisible()
+  await expect(connected.getByText("Elhadry Console", { exact: true })).toBeVisible()
   await connected.evaluate((element) => {
     new MutationObserver(() => {
-      if (!element.textContent?.includes("OpenCode Console")) element.dataset.flashed = ""
+      if (!element.textContent?.includes("Elhadry Console")) element.dataset.flashed = ""
     }).observe(element, { childList: true, subtree: true, characterData: true })
   })
 
   await settings
-    .locator(".settings-provider-row", { hasText: "OpenCode Go" })
+    .locator(".settings-provider-row", { hasText: "Elhadry Go" })
     .getByRole("button", { name: "Connect", exact: true })
     .click()
-  const popup = page.waitForEvent("popup")
-  await page.getByRole("button", { name: "Continue in the browser", exact: true }).click()
-  await popup
-  await expect(page.getByText("OpenCode Go connected", { exact: true })).toBeVisible()
+  const dialog = page.getByRole("dialog", { name: "Connect Elhadry Go", exact: true })
+  await dialog.getByPlaceholder("API key").fill("go-key")
+  await dialog.getByRole("button", { name: "Continue", exact: true }).click()
+  await expect(page.getByText("Elhadry Go connected", { exact: true })).toBeVisible()
   await expect(page.getByRole("dialog")).toHaveCount(0)
 
-  await expect(connected.getByText("OpenCode Go", { exact: true })).toBeVisible()
-  await expect(connected.getByText("OpenCode Console", { exact: true })).toBeVisible()
+  await expect(connected.getByText("Elhadry Go", { exact: true })).toBeVisible()
+  await expect(connected.getByText("Elhadry Console", { exact: true })).toBeVisible()
   await expect(connected).not.toHaveAttribute("data-flashed")
 })
 
@@ -1215,8 +1249,8 @@ test("providers: switching Console accounts keeps the list until the new workspa
     integrations: () => [
       {
         id: "opencode",
-        name: "OpenCode Console",
-        methods: [{ id: "device", type: "oauth", label: "OpenCode Console account" }],
+        name: "Elhadry Console",
+        methods: [{ id: "device", type: "oauth", label: "Elhadry Console account" }],
         connections: accounts.toSorted((a, b) => Number(b.id === state.active) - Number(a.id === state.active)),
       },
     ],
@@ -1228,7 +1262,7 @@ test("providers: switching Console accounts keeps the list until the new workspa
 
   await settings.getByRole("tab", { name: "Providers", exact: true }).click()
   const connected = settings.locator('[data-component="connected-providers-section"]')
-  const trigger = connected.getByRole("button", { name: "Manage OpenCode Console accounts", exact: true })
+  const trigger = connected.getByRole("button", { name: "Manage Elhadry Console accounts", exact: true })
   await expect(trigger).toHaveText("Clara")
   await connected.evaluate((element) => {
     new MutationObserver(() => {
@@ -1238,7 +1272,7 @@ test("providers: switching Console accounts keeps the list until the new workspa
 
   await trigger.click()
   await page.getByRole("menuitemradio", { name: "Anomaly", exact: true }).click()
-  await expect(page.getByText("OpenCode Console account switched")).toBeVisible()
+  await expect(page.getByText("Elhadry Console account switched")).toBeVisible()
   await expect(trigger).toHaveText("Anomaly")
   await expect(connected).not.toHaveAttribute("data-flashed")
 })
@@ -1339,20 +1373,19 @@ test("a pairing code with several addresses keeps the first one that works with 
   await expect(settings.getByText(second, { exact: true })).toHaveCount(0)
 })
 
-test("the tab layout preference switches to vertical tabs and survives reload", async ({ page }) => {
+test("the sidebar toggle collapses the tabs sidebar and survives reload", async ({ page }) => {
   const { settings } = await open(page)
-  const layout = settings.locator('[data-action="settings-tab-layout"]')
-  await expect(layout).toContainText("Horizontal")
-  await layout.click()
-  await page.getByRole("option", { name: "Vertical" }).click()
-  await expect(layout).toContainText("Vertical")
-  await expect(page.locator('[data-slot="vertical-tabs-sidebar"]')).toBeVisible()
-  await expect(page.locator('[data-slot="titlebar-tabs"]')).toHaveCount(0)
+  const sidebar = page.locator('[data-slot="vertical-tabs-sidebar"]')
+  await expect(sidebar).toBeVisible()
+  await page.getByRole("button", { name: "Hide tabs sidebar", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Show tabs sidebar", exact: true })).toBeVisible()
+  await expect(sidebar).toHaveCount(0)
 
   await page.reload()
-  await expect(layout).toContainText("Vertical")
+  await expect(settings).toBeVisible()
+  await expect(page.locator('[data-slot="vertical-tabs-sidebar"]')).toHaveCount(0)
+  await page.getByRole("button", { name: "Show tabs sidebar", exact: true }).click()
   await expect(page.locator('[data-slot="vertical-tabs-sidebar"]')).toBeVisible()
-  await expect(page.locator('[data-slot="titlebar-tabs"]')).toHaveCount(0)
 })
 
 for (const viewport of [
@@ -1381,7 +1414,6 @@ for (const viewport of [
 
     const pages = [
       "Preferences",
-      "Appearance",
       "Notifications",
       "Shortcuts",
       "Projects",

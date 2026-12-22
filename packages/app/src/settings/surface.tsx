@@ -45,7 +45,7 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
 
     const extensions = createSettingsPages()
     const open = () => layout.route().type === "settings"
-    const source = () => location.state?.settings?.route ?? { type: "home" as const }
+    const source = () => location.state?.settings?.route ?? { type: "root" as const }
 
     const view = () =>
       parseSettingsView(location.search, servers().length > 1, location.state?.settings?.view, extensions.tabs())

@@ -79,7 +79,7 @@ export default function SessionDetailsPanel(props: DetailsPanelProps) {
               class="session-summary-row"
             >
               {workspace()}
-              <Icon name="fill-triangle-down" class="session-summary-menu-indicator shrink-0 text-v2-icon-icon-muted" />
+              <Icon name="chevron-down" size="small" class="session-summary-menu-indicator shrink-0" />
             </SessionWorkspaceMenu>
           </Show>
           <div class="session-summary-row">

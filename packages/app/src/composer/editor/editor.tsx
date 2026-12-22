@@ -1,7 +1,6 @@
 ﻿import {
   createEffect,
   createMemo,
-  createResource,
   createSignal,
   For,
   onCleanup,
@@ -18,9 +17,12 @@ import { FileIcon } from "@elhadry/ui/file-icon"
 import { Icon } from "@elhadry/ui/icon"
 import { IconButton } from "@elhadry/ui/icon-button"
 import { createAnimatedPresence } from "@/runtime/animated-presence"
-import { resolveBlobUrl } from "@/runtime/persistence/drafts"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { useI18n } from "@elhadry/ui/context/i18n"
+import { useLanguage } from "@/runtime/i18n/language"
+import { usePlatform } from "@/runtime/platform/platform"
+import { showToast } from "@/shell/notifications/toast"
+import { createComposerDictation } from "../dictation"
 import { Button } from "@elhadry/ui/button"
 import { Keybind } from "@elhadry/ui/keybind"
 import { Menu } from "@elhadry/ui/menu"
@@ -44,6 +46,8 @@ import type {
   ComposerSuggestion,
 } from "../types"
 import type { ComposerEditorModel, ComposerSelectControl } from "./interaction"
+import { composerMediaKind } from "../attachments/media-kind"
+import { ComposerBlobMedia, ComposerPathMedia, ComposerUploadMedia } from "../attachments/media-preview"
 import { isAttachment } from "../prompt-parts"
 import "../attachments/attachments.css"
 import "./editor.css"
@@ -93,8 +97,38 @@ export type ComposerEditorProps = {
 
 export function ComposerEditor(props: ComposerEditorProps) {
   const i18n = useI18n()
+  const language = useLanguage()
+  const platform = usePlatform()
   const state = props.controller.state
   const view = props.controller.view
+
+  const dictation = createComposerDictation({
+    transcribe: platform.transcribeAudio
+      ? (audio, lang) => platform.transcribeAudio!(audio, lang)
+      : undefined,
+    // Auto-detect the spoken language per chunk so Arabic and English dictation both work regardless of the UI locale.
+    language: () => "auto",
+    onText: (text) => {
+      const current = props.controller.value()
+      const needsSpace = current.length > 0 && !/\s$/.test(current) && !/^[،.,!?;:؛؟]/.test(text)
+      props.controller.addText(needsSpace ? ` ${text}` : text)
+    },
+    onError: (error) => {
+      const key = {
+        unsupported: "composer.dictation.unsupported",
+        denied: "composer.dictation.denied",
+        failed: "composer.dictation.failed",
+        noSpeech: "composer.dictation.noSpeech",
+      } as const
+
+      showToast({ title: language.t(key[error]) })
+    },
+  })
+
+  createEffect(() => {
+    if (props.disabled || props.readOnly || state.mode === "shell") dictation.stop()
+  })
+  onCleanup(() => dictation.dispose())
   let editor: HTMLDivElement | undefined
   let viewport: HTMLDivElement | undefined
   let controlsViewport!: HTMLDivElement
@@ -187,7 +221,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       <form
         data-component="composer"
         data-dock-border-underlay={props.borderUnderlay ? "true" : undefined}
-        /* The composer keeps the LTR control layout in every locale; only the typed text mirrors. */
+        /* The composer keeps the LTR toolbar layout in every language; the typed text still follows its own script. */
         dir="ltr"
         class="group/composer relative min-h-[104px] w-full overflow-clip rounded-[28px] bg-v2-background-bg-layer-02"
         classList={{
@@ -218,6 +252,24 @@ export function ComposerEditor(props: ComposerEditorProps) {
             onCommentRemove={(comment) => props.controller.removeContext(comment.key)}
             onFileRemove={(file) => props.controller.removeContext(file.key)}
           />
+        </Show>
+
+        <Show when={dictation.state.phase !== "idle"}>
+          <div
+            data-component="composer-dictation-status"
+            role="status"
+            aria-live="polite"
+            class="flex items-center gap-2 px-4 pt-3 text-[12px] font-[440] leading-4 text-v2-text-text-muted"
+          >
+            <span class="dictation-dot size-2 shrink-0 rounded-full bg-[#ff5d5d]" />
+            <span class="min-w-0 truncate">{language.t("composer.dictation.listening")}</span>
+            <span class="dictation-bars" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+          </div>
         </Show>
 
         <ScrollView
@@ -299,7 +351,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
           />
           <Show when={!props.controller.value()}>
             <div
-              dir={state.mode === "normal" ? "auto" : "ltr"}
+              dir="ltr"
               class="pointer-events-none absolute inset-x-0 top-0 px-4 pt-4 text-[13px] font-[440] leading-5 text-v2-text-text-faint"
               classList={{ "font-mono!": state.mode === "shell" }}
               style={{ "unicode-bidi": state.mode === "normal" ? "plaintext" : undefined, "text-align": "start" }}
@@ -312,7 +364,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
           </Show>
         </ScrollView>
 
-        <div dir="ltr" class="flex h-11 items-center px-2">
+        <div
+          dir="ltr"
+          class="flex h-11 items-center px-2"
+        >
           <div
             class="flex shrink-0 items-center"
             aria-hidden={state.mode === "shell"}
@@ -362,6 +417,27 @@ export function ComposerEditor(props: ComposerEditorProps) {
           </div>
           <div data-slot="composer-actions" class="flex shrink-0 items-center">
             <Show when={state.mode === "normal"}>
+              <Tooltip
+                placement="top"
+                value={language.t(
+                  dictation.state.phase === "idle" ? "composer.dictation.start" : "composer.dictation.stop",
+                )}
+              >
+                <IconButton
+                  class="composer-dictation"
+                  data-listening={dictation.state.phase === "listening" ? "true" : undefined}
+                  type="button"
+                  icon={<DictationIcon />}
+                  variant="ghost-muted"
+                  size="normal"
+                  disabled={props.disabled || props.readOnly || view.draftOnly || dictation.state.phase === "starting"}
+                  aria-label={language.t(
+                    dictation.state.phase === "idle" ? "composer.dictation.start" : "composer.dictation.stop",
+                  )}
+                  aria-pressed={dictation.state.phase === "listening"}
+                  onClick={() => dictation.toggle()}
+                />
+              </Tooltip>
               <ComposerEditorAlternateDelivery
                 controller={props.controller}
                 keybind={props.alternateKeybind ?? ["Mod", "Enter"]}
@@ -399,6 +475,20 @@ export function ComposerEditor(props: ComposerEditorProps) {
       </form>
       </div>
     </div>
+  )
+}
+
+function DictationIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="5.8" y="1.7" width="4.4" height="7.6" rx="2.2" stroke="currentColor" stroke-width="1.4" />
+      <path
+        d="M3.6 7.6a4.4 4.4 0 0 0 8.8 0M8 12v2.4M5.4 14.4h5.2"
+        stroke="currentColor"
+        stroke-width="1.4"
+        stroke-linecap="round"
+      />
+    </svg>
   )
 }
 
@@ -567,6 +657,54 @@ function composerCursor(editor: HTMLDivElement) {
   return range.toString().length
 }
 
+function ComposerAttachmentBody(props: {
+  attachment: ComposerAttachment
+  fallback: () => JSX.Element
+  onOpen?: () => void
+}) {
+  const mediaPath = () => (props.attachment.type === "path" ? props.attachment.path : "")
+
+  const pathKind = () =>
+    props.attachment.type === "path" ? composerMediaKind(props.attachment.mime, props.attachment.path) : undefined
+
+  const blobMedia = () => {
+    const attachment = props.attachment
+
+    if (attachment.type !== "image") return undefined
+    const kind = composerMediaKind(attachment.mime, attachment.filename)
+
+    return kind ? { blob: attachment.blob, name: attachment.filename, kind } : undefined
+  }
+
+  return (
+    <Show
+      when={blobMedia()}
+      fallback={
+        <Show when={pathKind()} fallback={props.fallback()}>
+          {(kind) => (
+            <ComposerPathMedia
+              path={mediaPath()}
+              name={props.attachment.filename}
+              kind={kind()}
+              fallback={props.fallback()}
+            />
+          )}
+        </Show>
+      }
+    >
+      {(media) => (
+        <ComposerBlobMedia
+          blob={media().blob}
+          name={media().name}
+          kind={media().kind}
+          fallback={props.fallback()}
+          onOpen={props.onOpen}
+        />
+      )}
+    </Show>
+  )
+}
+
 export function ComposerAttachments(props: {
   attachments: ComposerAttachment[]
   uploads?: Upload[]
@@ -631,33 +769,46 @@ export function ComposerAttachments(props: {
             )}
           </For>
           <For each={props.files ?? []}>
-            {(file) => (
-              <div class="relative group shrink-0" data-slot="composer-context-file">
-                <Tooltip value={file.path} placement="top" contentClass="break-all">
-                  <AttachmentCard title={file.name ?? getFilename(file.path)} surface="base">
-                    <FileIcon node={{ path: file.path, type: "file" }} />
-                    <span>
-                      {typeLabel(file.name ?? file.path, "text/plain", i18n.t("ui.common.file"))}
-                      <Show when={file.selection}>
-                        {(selection) =>
-                          selection().startLine === selection().endLine
-                            ? `:${selection().startLine}`
-                            : `:${selection().startLine}-${selection().endLine}`
-                        }
-                      </Show>
-                    </span>
-                  </AttachmentCard>
-                </Tooltip>
-                <button
-                  type="button"
-                  onClick={() => props.onFileRemove?.(file)}
-                  class="absolute -top-1.5 -end-1.5 size-5 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center"
-                  aria-label={props.removeLabel}
-                >
-                  <Icon name="outline-xmark" class="text-v2-icon-icon-contrast" />
-                </button>
-              </div>
-            )}
+            {(file) => {
+              const name = () => file.name ?? getFilename(file.path)
+              const kind = () => composerMediaKind(undefined, file.path) ?? composerMediaKind(undefined, name())
+
+              const card = () => (
+                <AttachmentCard title={name()} surface="base">
+                  <FileIcon node={{ path: file.path, type: "file" }} />
+                  <span>
+                    {typeLabel(name(), "text/plain", i18n.t("ui.common.file"))}
+                    <Show when={file.selection}>
+                      {(selection) =>
+                        selection().startLine === selection().endLine
+                          ? `:${selection().startLine}`
+                          : `:${selection().startLine}-${selection().endLine}`
+                      }
+                    </Show>
+                  </span>
+                </AttachmentCard>
+              )
+
+              return (
+                <div class="relative group shrink-0" data-slot="composer-context-file">
+                  <Tooltip value={file.path} placement="top" contentClass="break-all">
+                    <Show when={kind()} fallback={card()}>
+                      {(media) => (
+                        <ComposerPathMedia path={file.path} name={name()} kind={media()} fallback={card()} />
+                      )}
+                    </Show>
+                  </Tooltip>
+                  <button
+                    type="button"
+                    onClick={() => props.onFileRemove?.(file)}
+                    class="absolute -top-1.5 -end-1.5 size-5 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center"
+                    aria-label={props.removeLabel}
+                  >
+                    <Icon name="outline-xmark" class="text-v2-icon-icon-contrast" />
+                  </button>
+                </div>
+              )
+            }}
           </For>
           <For each={props.attachments}>
             {(attachment) => (
@@ -667,9 +818,9 @@ export function ComposerAttachments(props: {
                   placement="top"
                   contentClass="break-all"
                 >
-                  <Show
-                    when={attachment.type === "image" && attachment.mime.startsWith("image/") ? attachment : undefined}
-                    fallback={
+                  <ComposerAttachmentBody
+                    attachment={attachment}
+                    fallback={() => (
                       <AttachmentCard title={attachment.filename}>
                         <span class="inline-flex min-w-0 items-center gap-1">
                           <FileIcon node={{ path: attachment.filename, type: "file" }} class="size-4 shrink-0" />
@@ -678,36 +829,9 @@ export function ComposerAttachments(props: {
                           </span>
                         </span>
                       </AttachmentCard>
-                    }
-                  >
-                    {(image) => {
-                      // Restored drafts and history carry image ids only; bytes load when shown.
-                      const [url] = createResource(() => image().blob, resolveBlobUrl)
-
-                      return (
-                        <div
-                          data-slot="composer-attachment-image"
-                          class="w-[104px] cursor-pointer overflow-hidden rounded-[6px] bg-v2-background-bg-layer-02 shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)]"
-                          onClick={() => props.onAttachmentClick?.(attachment)}
-                        >
-                          {/* Keep loading local; the route boundary would detach the screen and drop editor focus. */}
-                          <Suspense fallback={<div class="h-[68px] w-full" />}>
-                            <img
-                              src={url() ?? ""}
-                              alt={attachment.filename}
-                              class="block h-[68px] w-full object-cover"
-                            />
-                          </Suspense>
-                          <span
-                            data-slot="composer-attachment-name"
-                            class="block truncate px-1.5 py-1 text-[11px] leading-4 text-v2-text-text-muted"
-                          >
-                            {attachment.filename}
-                          </span>
-                        </div>
-                      )
-                    }}
-                  </Show>
+                    )}
+                    onOpen={() => props.onAttachmentClick?.(attachment)}
+                  />
                 </Tooltip>
                 <button
                   type="button"
@@ -721,26 +845,58 @@ export function ComposerAttachments(props: {
             )}
           </For>
           <For each={props.uploads ?? []}>
-            {(upload) => (
-              <div class="relative group shrink-0" data-slot="composer-upload">
-                <Tooltip value={upload.filename} placement="top" contentClass="break-all">
-                  <AttachmentCard title={upload.filename}>
-                    <span class="inline-flex items-center gap-1">
-                      <ProgressCircle percentage={percent(upload)} />
-                      {i18n.t("ui.promptInput.uploading", { percent: percent(upload) })}
-                    </span>
-                  </AttachmentCard>
-                </Tooltip>
-                <button
-                  type="button"
-                  onClick={() => props.onUploadCancel?.(upload)}
-                  class="absolute -top-1.5 -end-1.5 size-5 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center"
-                  aria-label={i18n.t("ui.promptInput.cancelUpload")}
-                >
-                  <Icon name="outline-xmark" class="text-v2-icon-icon-contrast" />
-                </button>
-              </div>
-            )}
+            {(upload) => {
+              const preview = () => {
+                const url = upload.previewUrl
+                const kind = upload.previewKind
+
+                return url && kind ? { url, kind } : undefined
+              }
+
+              return (
+                <div class="relative group shrink-0" data-slot="composer-upload">
+                  <Tooltip value={upload.filename} placement="top" contentClass="break-all">
+                    <Show
+                      when={preview()}
+                      fallback={
+                        <AttachmentCard title={upload.filename}>
+                          <span class="inline-flex items-center gap-1">
+                            <ProgressCircle percentage={percent(upload)} />
+                            {i18n.t("ui.promptInput.uploading", { percent: percent(upload) })}
+                          </span>
+                        </AttachmentCard>
+                      }
+                    >
+                      {(media) => (
+                        <ComposerUploadMedia url={media().url} name={upload.filename} kind={media().kind}>
+                          <span
+                            data-slot="composer-upload-badge"
+                            role="progressbar"
+                            aria-label={upload.filename}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={percent(upload)}
+                          >
+                            {i18n.t("ui.promptInput.uploading", { percent: percent(upload) })}
+                          </span>
+                          <span data-slot="composer-upload-track" aria-hidden="true">
+                            <span data-slot="composer-upload-bar" style={{ width: `${percent(upload)}%` }} />
+                          </span>
+                        </ComposerUploadMedia>
+                      )}
+                    </Show>
+                  </Tooltip>
+                  <button
+                    type="button"
+                    onClick={() => props.onUploadCancel?.(upload)}
+                    class="absolute -top-1.5 -end-1.5 size-5 rounded-full bg-v2-icon-icon-muted outline-solid outline-1 outline-v2-icon-icon-contrast flex items-center justify-center"
+                    aria-label={i18n.t("ui.promptInput.cancelUpload")}
+                  >
+                    <Icon name="outline-xmark" class="text-v2-icon-icon-contrast" />
+                  </button>
+                </div>
+              )
+            }}
           </For>
         </div>
         <div
@@ -829,6 +985,12 @@ function ComposerEditorConfiguredSelect(props: {
   const current = () => props.control.current()
   const providerID = () => props.control.options().find((option) => option.id === current())?.providerID
 
+  const tone = () => {
+    if (props.model) return undefined
+
+    return current() === "build" || current() === "plan" || current() === "ask" ? current() : undefined
+  }
+
   return (
     <ComposerEditorSelect
       mobileDrawer={props.mobileDrawer}
@@ -837,9 +999,12 @@ function ComposerEditorConfiguredSelect(props: {
       keybind={props.control.keybind?.() ?? props.keybind}
       options={props.control.options()}
       current={current()}
+      tone={tone()}
       currentIcon={
-        <Show when={props.model && providerID()}>
-          {(id) => <ProviderModelIcon provider={{ id: id(), name: id() }} class="shrink-0 opacity-60" />}
+        <Show when={props.model}>
+          <Show when={providerID()}>
+            {(id) => <ProviderModelIcon provider={{ id: id(), name: id() }} class="shrink-0 opacity-60" />}
+          </Show>
         </Show>
       }
       onSelect={props.control.onSelect}
@@ -853,6 +1018,7 @@ export function ComposerEditorSelect(props: {
   keybind?: string[]
   options: ComposerOption[]
   current: string
+  tone?: string
   currentIcon?: JSX.Element
   class?: string
   onOpenChange?: (open: boolean) => void
@@ -904,13 +1070,14 @@ export function ComposerEditorSelect(props: {
               as={Button}
               variant="ghost-muted"
               size="normal"
-              class={`max-w-[220px] justify-start ![font-weight:440] ${props.class ?? ""}`}
+              data-agent-tone={props.tone}
+              class={`max-w-[min(340px,42vw)] justify-start ![font-weight:440] ${props.class ?? ""}`}
               aria-label={props.title}
             >
               {content()}
             </Menu.Trigger>
             <Menu.Portal>
-              <Menu.Content data-menu-glass class="w-[164px] rounded-[18px]">
+              <Menu.Content data-menu-glass class="w-[196px] rounded-[18px]">
                 <Menu.RadioGroup value={props.current} onChange={props.onSelect}>
                   <For each={props.options}>
                     {(option) => (
@@ -931,7 +1098,8 @@ export function ComposerEditorSelect(props: {
           }}
           variant="ghost-muted"
           size="normal"
-          class={`max-w-[220px] justify-start ![font-weight:440] ${props.class ?? ""}`}
+          data-agent-tone={props.tone}
+          class={`max-w-[min(340px,42vw)] justify-start ![font-weight:440] ${props.class ?? ""}`}
           aria-label={props.title}
           aria-haspopup="dialog"
           aria-expanded={store.open}
@@ -1154,11 +1322,11 @@ export function ComposerEditorSubmitButton(props: {
         icon={
           <Icon
             name={props.stopping ? "stop" : props.mode === "shell" ? "arrow-undo-down" : "arrow-up-line"}
-            size="large"
+            size="normal"
           />
         }
         variant="submit"
-        class="size-9 rounded-full p-0"
+        class="size-8 rounded-full p-0"
         aria-label={props.stopping ? props.stopLabel : props.sendLabel}
         onClick={(event) => {
           event.preventDefault()

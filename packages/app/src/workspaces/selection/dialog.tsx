@@ -71,27 +71,20 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
   let pathArea: HTMLDivElement | undefined
   let navigation = 0
 
-  const [fallbackPath] = createResource(
-    () => (props.location ? undefined : true),
-    () => sdk.api.location.get().catch(() => undefined),
-    { initialValue: undefined },
+  const fallbackPath = createMemo(() =>
+    props.location || !sync.data.path.directory ? undefined : { directory: sync.data.path.directory },
   )
 
   const home = createMemo(() => sync.data.path.home || "")
 
   const location = createMemo(() => {
-    const current = props.location ?? fallbackPath.latest
+    const current = props.location ?? fallbackPath()
 
     return current ? { directory: current.directory } : undefined
   })
 
   const start = createMemo(
-    () =>
-      props.start ||
-      sync.data.path.home ||
-      props.location?.directory ||
-      sync.data.path.directory ||
-      fallbackPath.latest?.directory,
+    () => props.start || sync.data.path.home || props.location?.directory || sync.data.path.directory || fallbackPath()?.directory,
   )
 
   const search = createDirectorySearch({ sdk, home, location, base: () => root() || start() })

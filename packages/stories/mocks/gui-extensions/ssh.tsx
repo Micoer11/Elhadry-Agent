@@ -2,7 +2,6 @@ import { useDialog } from "@elhadry/ui/context/dialog"
 import { showToast } from "@elhadry/ui/toast"
 import { createContext, createEffect, createSignal, For, onCleanup, Show, untrack, useContext } from "solid-js"
 import type { ParentProps } from "solid-js"
-import { HomeProjectsView, type HomeProjectsViewProps } from "@/home/projects/view"
 import { PluginHostProvider, usePluginHost, type HostApiFactories } from "@/runtime/plugin/host"
 import { Contribution, PluginStyles } from "@/runtime/plugin/render"
 import { PluginServersProvider, usePluginServers, useServerAddItems } from "@/runtime/plugin/servers"
@@ -193,23 +192,6 @@ namespace StoryServerConnection {
   export const key = (conn: Ssh) => ServerConnection.Key.make(`ssh:${conn.id ?? conn.host}`)
 }
 
-// The home list shows the server the SSH plugin contributes for each story server.
-function StoryHomeProjectsView(
-  props: Omit<HomeProjectsViewProps, "servers"> & { servers: StoryServerConnection.Ssh[] },
-) {
-  const servers = usePluginServers()
-  return (
-    <HomeProjectsView
-      {...props}
-      servers={servers
-        .list()
-        .filter((conn) =>
-          props.servers.some((server) => StoryServerConnection.key(server) === ServerConnection.key(conn)),
-        )}
-    />
-  )
-}
-
 // The cover the SSH plugin contributes over a session of a server that is not ready.
 export function SshConnectionPanel(props: { item: SshItem; pending?: boolean; onReconnect: () => void }) {
   const servers = usePluginServers()
@@ -240,7 +222,6 @@ export function SshServerSettings(props: { filter: string; id?: string; domain: 
 
 export {
   StoryDialogSsh as DialogSsh,
-  StoryHomeProjectsView as HomeProjectsView,
   StoryPlatformProvider as PlatformProvider,
   StoryServerConnection as ServerConnection,
 }

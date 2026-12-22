@@ -26,7 +26,7 @@ const [active, setActive] = createSignal<string | undefined>(undefined)
 const [sideOpen, setSideOpen] = createSignal(false)
 
 export function useCurrentRoute() {
-  return () => ({ type: "home" as const })
+  return () => ({ type: "root" as const })
 }
 
 const tabs = {

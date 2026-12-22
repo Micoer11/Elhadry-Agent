@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { base64Encode } from "@elhadry/util/encode"
 import { SERVER, holdRoute, project, provider, session, workspaceKey } from "../utils/app"
 import { mockOpenCodeServer } from "../utils/mock-server"
-import { fileDiff, fileNode, openSession } from "../utils/workspace"
+import { fileDiff, fileNode, openSession, openSidebarSession, sidebarSessionRow } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -57,15 +57,15 @@ test("Git initialization belongs to its session and refreshes after a session sw
   await request.arrived
   await expect(pending).toBeDisabled()
 
-  await page.locator("[data-titlebar-tab-slot]", { hasText: "Initialize Beta" }).click()
+  await openSidebarSession(page, "Initialize Beta", "ReviewInitSwitch")
   await expectSessionTitle(page, "Initialize Beta")
   await expect(init).toBeEnabled()
   await expect(pending).toHaveCount(0)
 
-  await page.locator("[data-titlebar-tab-slot]", { hasText: "Initialize Alpha" }).click()
+  await openSidebarSession(page, "Initialize Alpha", "ReviewInitSwitch")
   await expectSessionTitle(page, "Initialize Alpha")
   await expect(pending).toBeDisabled()
-  await page.locator("[data-titlebar-tab-slot]", { hasText: "Initialize Beta" }).click()
+  await openSidebarSession(page, "Initialize Beta", "ReviewInitSwitch")
   await expectSessionTitle(page, "Initialize Beta")
   await expect(init).toBeEnabled()
 
@@ -80,7 +80,7 @@ test("Git initialization belongs to its session and refreshes after a session sw
   await expect(init).toHaveCount(0)
   await expect(page.getByText("Request failed", { exact: true })).toHaveCount(0)
 
-  await page.locator("[data-titlebar-tab-slot]", { hasText: "Initialize Alpha" }).click()
+  await openSidebarSession(page, "Initialize Alpha", "ReviewInitSwitch")
   await expectSessionTitle(page, "Initialize Alpha")
   await expect(panel.getByRole("button", { name: "Git changes", exact: true })).toBeVisible()
   await expect(pending).toHaveCount(0)
@@ -102,14 +102,14 @@ test("a rejected Git init releases its session's button without showing an error
   const init = page.locator("#review-panel").getByRole("button", { name: "Create Git repository", exact: true })
   await init.click()
   await request.arrived
-  await page.locator("[data-titlebar-tab-slot]", { hasText: "Initialize Beta" }).click()
+  await openSidebarSession(page, "Initialize Beta", "ReviewInitFailure")
   await expectSessionTitle(page, "Initialize Beta")
   await expect(init).toBeEnabled()
   const response = page.waitForResponse((item) => new URL(item.url()).pathname === "/api/vcs/init")
   request.release()
   expect((await response).status()).toBe(501)
   await expect(page.getByText("Request failed", { exact: true })).toHaveCount(0)
-  await page.locator("[data-titlebar-tab-slot]", { hasText: "Initialize Alpha" }).click()
+  await openSidebarSession(page, "Initialize Alpha", "ReviewInitFailure")
   await expectSessionTitle(page, "Initialize Alpha")
   await expect(init).toBeEnabled()
 })
@@ -406,7 +406,7 @@ test("context hides free-model cost but keeps paid-model zero cost", async ({ pa
   const button = page.getByRole("button", { name: "Toggle session context", exact: true })
 
   for (const item of cases) {
-    await page.locator("[data-titlebar-tab-slot]", { hasText: item.title }).click()
+    await openSidebarSession(page, item.title, "ContextPricing")
     await expectSessionTitle(page, item.title)
     await expect(button).toHaveText(item.text)
   }
@@ -928,7 +928,7 @@ test("restores review state and the side-panel tab per session", async ({ page }
     expect(page.locator('[data-slot="session-review-v2-file-name"]')).toHaveText(file)
 
   const switchSession = async (title: string) => {
-    await page.locator("[data-titlebar-tab-slot]", { hasText: title }).click()
+    await openSidebarSession(page, title, "ReviewState")
     await expectSessionTitle(page, title)
   }
 
@@ -986,7 +986,8 @@ test("restores review state and the side-panel tab per session", async ({ page }
   await toggle.click()
   await expect(panel).toBeHidden()
   await page.keyboard.press("Control+w")
-  await expect(page.locator("[data-titlebar-tab-slot]", { hasText: "Alpha review state" })).toHaveCount(0)
+  await expect(sidebarSessionRow(page, "Alpha review state")).not.toHaveAttribute("data-active", "true")
+  await expect(sidebarSessionRow(page, "Beta review state")).toHaveAttribute("data-active", "true")
   await expectSessionTitle(page, "Beta review state")
   await page.keyboard.press("Control+Shift+T")
   await expectSessionTitle(page, "Alpha review state")

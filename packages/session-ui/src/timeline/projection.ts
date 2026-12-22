@@ -482,20 +482,13 @@ export namespace Timeline {
       !lastAssistant?.error &&
       !lastAssistant?.retry
 
+    // Live reasoning gets its own row while it streams, even when finished thoughts are grouped
+    // into the collapsed context group. That keeps the model's thinking visible as it is written.
     const thinking =
       working &&
-      (detail ? detail.thinking.placement === "separate" : showReasoning) &&
+      (detail ? detail.thinking.placement !== "hidden" : showReasoning) &&
       lastContent?.type === "reasoning" &&
       lastContent.time?.completed === undefined
-
-    const thoughtOnly =
-      working &&
-      detail?.thinking.placement === "grouped" &&
-      assistantMessages.every((message) =>
-        message.content.every(
-          (content) => content.type === "reasoning" || !isRenderable(content, showReasoning, detail),
-        ),
-      )
 
     if (previousUserMessage) rows.push(new TimelineRow.TurnGap({ userMessageID: turnID }))
 
@@ -507,8 +500,6 @@ export namespace Timeline {
     // An assistant message can produce several rows because its content parts are
     // rendered separately. Notices end a segment so none of those rows cross it.
     const appendAssistantSegment = (messages: SessionMessageAssistant[]) => {
-      if (thoughtOnly) return
-
       const refs = messages.flatMap((message, messageIndex) =>
         contentEntries(message)
           .filter(

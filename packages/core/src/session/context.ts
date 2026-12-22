@@ -20,6 +20,7 @@ import { AgentNotFoundError } from "./error.js"
 import { SessionHistory } from "./history.js"
 import { InstructionEntry } from "./instruction-entry.js"
 import { SessionMessage } from "./message.js"
+import { crossesModelLock } from "./model-lock.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
@@ -110,6 +111,7 @@ const layer = Layer.effect(
       for (const candidate of candidates) {
         if (!candidate.capabilities.tools || !Model.supportsText(candidate)) continue
         if (tried.some((ref) => ref.providerID === candidate.providerID && ref.id === candidate.id)) continue
+        if (crossesModelLock(session.model, { providerID: candidate.providerID })) continue
         const resolved = yield* models
           .resolve(
             { ...session, model: Model.Ref.make({ providerID: candidate.providerID, id: candidate.id }) },

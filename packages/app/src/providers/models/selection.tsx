@@ -16,6 +16,10 @@ import { normalizeAgentList } from "@/runtime/server/global-sync/utils"
 import { useServerSDK } from "@/runtime/server/client"
 import { ScopedKey, type ServerScope } from "@/runtime/server/scope"
 import { useConfiguredModel } from "./configured"
+import { useLanguage } from "@/runtime/i18n/language"
+import { showToast } from "@/shell/notifications/toast"
+import { isDeepSeekAccountProvider, modelLockKey, modelLockReason } from "./lock"
+import { pickDefaultModel } from "./default"
 
 const ModelKeySchema = Schema.Struct({
   providerID: Schema.String,
@@ -89,6 +93,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     const providers = useProviders(() => sdk().directory)
     const models = useModels()
     const configuredModel = useConfiguredModel()
+    const language = useLanguage()
 
     const id = createMemo(() => params.id || undefined)
 
@@ -122,13 +127,24 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       return !!provider?.models[model.modelID] && connected().has(model.providerID)
     }
 
+    const durable = () => {
+      const session = id()
+
+      return session ? data.session.get(session) : undefined
+    }
+
+    // A durable DeepSeek Account conversation keeps its provider; drafts and sessions without a model stay open.
+    const lockSource = () => (id() ? durable()?.model?.providerID : undefined)
+    const providerLockReason = (providerID: string | undefined) => modelLockReason(lockSource(), providerID)
+    const allowed = (providerID: string | undefined) => providerLockReason(providerID) === undefined
+
     const firstModel = (...items: Array<() => ModelKey | undefined>) => {
       for (const item of items) {
         const model = item()
 
         if (!model) continue
 
-        if (validModel(model)) return model
+        if (validModel(model) && allowed(model.providerID)) return model
       }
     }
 
@@ -181,38 +197,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
     const recentModel = () => {
       for (const item of models.recent.list()) {
-        if (validModel(item)) return item
+        if (validModel(item) && allowed(item.providerID)) return item
       }
     }
 
-    const defaultModel = () => {
-      // A fresh profile starts on the bundled free provider before any other connected provider.
-      const connected = providers.connected()
-
-      const ordered = [
-        ...connected.filter((provider) => provider.id === "elhadry-free"),
-        ...connected.filter((provider) => provider.id !== "elhadry-free"),
-      ]
-
-      for (const provider of ordered) {
-        const first = Object.values(provider.models).find((model) =>
-          models.visible({ providerID: provider.id, modelID: model.id }),
-        )
-
-        if (!first) continue
-        const model = { providerID: provider.id, modelID: first.id }
-
-        if (validModel(model)) return model
-      }
-    }
+    const defaultModel = () =>
+      pickDefaultModel({
+        providers: providers.connected().filter((provider) => allowed(provider.id)),
+        models: data.location.model.list({ directory: sdk().directory }),
+        usable: (model) => validModel(model) && allowed(model.providerID) && models.visible(model),
+      })
 
     const fallback = createMemo(() => firstModel(configuredModel, recentModel, defaultModel))
-
-    const durable = () => {
-      const session = id()
-
-      return session ? data.session.get(session) : undefined
-    }
 
     // Auto belongs to this session: the draft keeps it locally, a created session in its metadata.
     // Core keeps the chosen model and rotates to another added model when it fails before any output.
@@ -258,7 +254,12 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           if (previous.agent === item.name) return
           const prev = scope()
 
-          const choices = { ...prev?.choices }
+          const choices = Object.fromEntries(
+            Object.entries(prev?.choices ?? {}).filter(
+              // Models the current session cannot switch to must not come back through agent memory.
+              ([, choice]) => !choice?.model || allowed(choice.model.providerID),
+            ),
+          )
 
           if (previous.agent) choices[previous.agent] = { model: previous.model, variant: previous.variant }
 
@@ -315,14 +316,39 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           ? { providerID: session.model.providerID, modelID: session.model.id }
           : undefined
 
+      const durableModel = session?.model ? { providerID: session.model.providerID, modelID: session.model.id } : undefined
+      // Only a locked DeepSeek Account conversation keeps its durable model across an agent mismatch.
+
+      const durableCandidate =
+        durableModel &&
+        (isDeepSeekAccountProvider(session?.model?.providerID) ||
+          !session?.agent ||
+          session.agent === agent.current()?.name)
+          ? durableModel
+          : undefined
+
+      const allowedModel = (candidate: ModelKey | undefined) =>
+        candidate && allowed(candidate.providerID) ? candidate : undefined
+
+      const agentDefault = () => {
+        const agentModel = agent.current()?.model
+
+        if (!agentModel) return fallback()
+        // An agent whose default model crosses the lock must not pull this conversation off its provider.
+
+        if (!allowed(agentModel.providerID)) return allowedModel(durableModel)
+
+        if (validModel(agentModel)) return agentModel
+
+        return fallback()
+      }
+
       // Catalog availability must not replace a user's choice with a default on the next submission.
       const item =
-        autoPick ??
-        scope()?.model ??
-        (session?.model && (!session.agent || session.agent === agent.current()?.name)
-          ? { providerID: session.model.providerID, modelID: session.model.id }
-          : undefined) ??
-        firstModel(() => agent.current()?.model, fallback)
+        allowedModel(autoPick) ??
+        allowedModel(scope()?.model) ??
+        allowedModel(durableCandidate) ??
+        agentDefault()
 
       if (!item) return
 
@@ -351,7 +377,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     const selected = () => {
       const draft = scope()
 
-      if (draft?.model && validModel(draft.model)) return draft.variant
+      if (draft?.model && validModel(draft.model) && allowed(draft.model.providerID)) return draft.variant
       const session = durable()
 
       if (session?.agent && session.agent !== agent.current()?.name) return
@@ -432,8 +458,22 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       ready: Object.assign(() => models.ready() && configuredModel.ready(), { promise: models.ready.promise }),
       current,
       auto,
+      lockReason(providerID: string | undefined) {
+        return providerLockReason(providerID)
+      },
       recent,
       list: models.list,
+      // Refreshes the server's models.dev catalog (with network retries) and reloads providers/models.
+      async refreshCatalog() {
+        const directory = sdk().directory
+        const result = await serverSDK.api.model.refresh({ location: { directory } })
+        const ref = { directory }
+        data.location.provider.invalidate(ref)
+        data.location.model.invalidate(ref)
+        await Promise.all([data.location.provider.sync(ref), data.location.model.sync(ref)])
+
+        return result.data.refreshed
+      },
       trackSessionCommit(sessionID: string, selection: { agent: string; model: ModelKey; variant?: string }) {
         pending.set(sessionID, selection)
         reconcile(sessionID)
@@ -443,7 +483,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         }
       },
       cycle(direction: 1 | -1) {
-        const items = recent()
+        const items = recent().filter((entry) => entry && allowed(entry.provider.id))
         const item = current()
 
         if (!item) return
@@ -461,9 +501,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         model.set({ providerID: entry.provider.id, modelID: entry.id })
       },
       set(item: ModelKey | undefined, options?: { recent?: boolean }) {
-        batch(() => {
-          if (item && !validModel(item)) return
+        if (item) {
+          if (!validModel(item)) return
+          const lock = providerLockReason(item.providerID)
 
+          if (lock) {
+            showToast({ title: language.t(modelLockKey(lock)), variant: "error" })
+
+            return
+          }
+        }
+
+        batch(() => {
           const previous = current()
 
           // Choosing one model by hand leaves Auto; Auto is what switches models on its own.
@@ -603,5 +652,5 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
   },
 })
 
-export type ModelSelection = Omit<ReturnType<typeof useLocal>["model"], "trackSessionCommit" | "auto"> &
-  Partial<Pick<ReturnType<typeof useLocal>["model"], "trackSessionCommit" | "auto">>
+export type ModelSelection = Omit<ReturnType<typeof useLocal>["model"], "trackSessionCommit" | "auto" | "lockReason"> &
+  Partial<Pick<ReturnType<typeof useLocal>["model"], "trackSessionCommit" | "auto" | "lockReason">>

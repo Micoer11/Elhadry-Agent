@@ -44,6 +44,22 @@ export const ModelGroup = HttpApiGroup.make("server.model")
         }),
       ),
   )
+  .add(
+    HttpApiEndpoint.post("model.refresh", "/api/model/refresh", {
+      query: LocationQuery,
+      success: Location.response(Schema.Struct({ refreshed: Schema.Boolean })),
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "model.refresh",
+          summary: "Refresh model catalog",
+          description:
+            "Fetch the latest model catalog from models.dev, retrying transient network errors. On failure the previously saved catalog stays in place.",
+        }),
+      ),
+  )
   .annotateMerge(
     OpenApi.annotations({
       title: "model",

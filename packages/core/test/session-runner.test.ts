@@ -6531,8 +6531,7 @@ describe("SessionRunnerLLM", () => {
         data: {
           error: {
             type: "provider.go-limit",
-            message:
-              "Elhadry Go 5 hour usage limit reached. Switch to a free model, or turn on Extra Usage on the Go page in Elhadry Console to keep going.",
+            message: "Elhadry Go 5 hour usage limit reached. Switch to a free model or try again later.",
             status: 429,
             response: { body },
             retryAfterMs: 3_600_000,

@@ -25,7 +25,7 @@ const milestones = [
   "serviceSpawnRequested",
   "serviceReady",
   "rendererViteConnected",
-  "homeReady",
+  "appReady",
 ] as const
 
 const phases = [
@@ -37,7 +37,7 @@ const phases = [
   "serviceSpawnWait",
   "serviceProcessStartup",
   "rendererStartup",
-  "visibleWindowToHome",
+  "visibleWindowToApp",
 ] as const
 
 type Milestone = (typeof milestones)[number]
@@ -50,7 +50,7 @@ type ServiceInfo = typeof ServiceInfo.Type
 
 export type DesktopStartupSample = {
   run: number
-  commandToHomeReadyMs: number
+  commandToAppReadyMs: number
   milestonesMs: Record<Milestone, number>
   phasesMs: Record<Phase, number>
   service: Omit<ServiceInfo, "id">
@@ -72,7 +72,7 @@ export async function runDesktopStartup(run: number, testInfo: TestInfo) {
 
     try {
       await startThemeObservation(page)
-      await waitForHome(page, desktop.mark)
+      await waitForApp(page, desktop.mark)
       await requireStableTheme(page)
 
       return await desktop.result(run)
@@ -116,7 +116,7 @@ export async function desktopBenchmarkContext(runs: number) {
 
 export function summarizeDesktopStartup(samples: DesktopStartupSample[]) {
   return {
-    commandToHomeReadyMs: statistics(samples.map((sample) => sample.commandToHomeReadyMs)),
+    commandToAppReadyMs: statistics(samples.map((sample) => sample.commandToAppReadyMs)),
     milestonesMs: Object.fromEntries(
       milestones.map((name) => [name, statistics(samples.map((sample) => sample.milestonesMs[name]))]),
     ),
@@ -258,7 +258,7 @@ function startDesktop(profile: Awaited<ReturnType<typeof createColdProfile>>) {
 
       return {
         run,
-        commandToHomeReadyMs: milestonesMs.homeReady,
+        commandToAppReadyMs: milestonesMs.appReady,
         milestonesMs,
         phasesMs: calculatePhases(milestonesMs),
         service: {
@@ -315,20 +315,21 @@ function bunTranspilerCache() {
   return join(homedir(), ".bun", "install", "cache", "@t@")
 }
 
-async function waitForHome(page: Page, mark: (name: Milestone) => void) {
+async function waitForApp(page: Page, mark: (name: Milestone) => void) {
   await expect.poll(() => page.evaluate(() => document.visibilityState), { timeout: 120_000 }).toBe("visible")
 
-  const projects = page.getByRole("complementary", { name: "Projects", exact: true })
-  const sessions = page.getByRole("region", { name: "Recent sessions", exact: true })
-  const search = page.getByRole("textbox", { name: "Search sessions", exact: true })
-  const addProject = projects.locator('button[data-action="home-add-project-row"]')
-  await expect(projects).toBeVisible({ timeout: 120_000 })
-  await expect(sessions).toBeVisible()
+  const sidebar = page.locator('[data-component="shell-sidebar"]')
+  const newSession = sidebar.locator('[data-action="sidebar-new-session"]')
+  const settings = sidebar.locator('[data-action="sidebar-settings"]')
+  const search = sidebar.getByRole("textbox", { name: "Search sessions", exact: true })
+  await expect(sidebar).toBeVisible({ timeout: 120_000 })
   await expect(search).toBeEditable()
-  await expect(sessions.getByText("Nothing here yet", { exact: true })).toBeVisible()
-  await expect(addProject).toHaveCount(1)
-  await addProject.click({ trial: true })
-  mark("homeReady")
+  await expect(newSession).toBeVisible()
+  await expect(newSession).toHaveText("New session")
+  await expect(settings).toBeVisible()
+  await expect(newSession).toBeEnabled()
+  await newSession.click({ trial: true })
+  mark("appReady")
 }
 
 type ThemeWindow = Window & {
@@ -460,7 +461,7 @@ function requireMilestones(observed: Partial<Record<Milestone, number>>) {
     serviceSpawnRequested: get("serviceSpawnRequested"),
     serviceReady: get("serviceReady"),
     rendererViteConnected: get("rendererViteConnected"),
-    homeReady: get("homeReady"),
+    appReady: get("appReady"),
   }
 }
 
@@ -473,8 +474,8 @@ function calculatePhases(value: Record<Milestone, number>): Record<Phase, number
     electronStartup: round(value.electronStarted - value.electronSpawnStarted),
     serviceSpawnWait: round(value.serviceSpawnRequested - value.serviceEnsureStarted),
     serviceProcessStartup: round(value.serviceReady - value.serviceSpawnRequested),
-    rendererStartup: round(value.homeReady - value.rendererViteConnected),
-    visibleWindowToHome: round(value.homeReady - value.windowVisible),
+    rendererStartup: round(value.appReady - value.rendererViteConnected),
+    visibleWindowToApp: round(value.appReady - value.windowVisible),
   }
 }
 

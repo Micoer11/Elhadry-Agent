@@ -1,16 +1,15 @@
 import { Badge } from "@elhadry/ui/badge"
 import { Icon } from "@elhadry/ui/icon"
 import { IconButton } from "@elhadry/ui/icon-button"
-import { iconNames, type IconName } from "@elhadry/ui/icons/provider"
+import { type IconName } from "@elhadry/ui/icons/provider"
 import { Mark } from "@elhadry/ui/logo"
 import { Menu } from "@elhadry/ui/menu"
 import { ProviderIcon } from "@elhadry/ui/provider-icon"
 import type { JSX } from "solid-js"
 import { createMemo, For, Match, Show, Switch } from "solid-js"
 import { consoleProviderGroup, consoleProviderName } from "@/providers/catalog/console"
-import { OpenCodeLogo } from "@/providers/opencode-logo"
+import { resolveProviderIconID } from "@/providers/models/provider-icon-id"
 import { useLanguage } from "@/runtime/i18n/language"
-import customManagedProvider from "@/providers/custom-managed-provider.svg"
 import "@/settings/settings.css"
 
 type ModelProvider = { id: string; canonical?: string; name: string }
@@ -21,39 +20,28 @@ type ModelGroup<T> = { category: string; items: T[] }
 
 export const CONSOLE_GROUP_KEY = "console:opencode"
 
-const providerIconNames = new Set<string>(iconNames)
-
-export function CustomManagedProviderIcon(props: { class?: string }) {
-  return <img data-component="custom-managed-provider-icon" src={customManagedProvider} alt="" class={props.class} />
-}
-
-export function ProviderModelIcon(props: { provider: ModelProvider; class?: string }) {
+export function ProviderModelIcon(props: { provider: ModelProvider; class?: string; hideFallback?: boolean }) {
   const icon = () =>
     [
       props.provider.canonical,
       props.provider.canonical?.replace(/-token-plan$/, ""),
       props.provider.id.replace(/^console-/, ""),
-    ].find((id): id is IconName => !!id && id !== "synthetic" && providerIconNames.has(id))
+    ]
+      .map(resolveProviderIconID)
+      .find((id): id is IconName => !!id)
 
   return (
     <Switch>
       <Match when={props.provider.id === "elhadry-free"}>
-        <span
-          class="contents"
-          style={{ "--icon-strong-base": "var(--v2-icon-icon-muted)" }}
-          aria-hidden="true"
-        >
+        <span class="contents" style={{ "--icon-strong-base": "#ffffff" }} aria-hidden="true">
           <Mark class={`size-4 ${props.class ?? ""}`} />
         </span>
-      </Match>
-      <Match when={props.provider.id === "opencode"}>
-        <OpenCodeLogo class={`size-4 ${props.class ?? ""}`} />
       </Match>
       <Match when={icon()} keyed>
         {(id) => <ProviderIcon id={id} width={16} height={16} class={props.class} />}
       </Match>
-      <Match when={true}>
-        <CustomManagedProviderIcon class={`size-4 ${props.class ?? ""}`} />
+      <Match when={!props.hideFallback}>
+        <Mark class={`size-4 ${props.class ?? ""}`} />
       </Match>
     </Switch>
   )
@@ -64,7 +52,7 @@ export function consoleModelGroup<T extends ModelItem>(items: readonly T[]) {
   return consoleProviderGroup([...new Map(items.map((item) => [item.provider.id, item.provider])).values()])
 }
 
-/** Provider sections for a model list, with Console workspace providers nested under one OpenCode Console section. */
+/** Provider sections for a model list, with Console workspace providers nested under one Elhadry Console section. */
 export function ProviderModelSections<T extends ModelItem>(props: {
   groups: ModelGroup<T>[]
   managed: ReturnType<typeof consoleModelGroup<T>>
@@ -165,7 +153,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
             >
               <Header
                 id={CONSOLE_GROUP_KEY}
-                icon={<OpenCodeLogo class="size-4 shrink-0" />}
+                icon={<ProviderModelIcon provider={managed().group.root} class="shrink-0" />}
                 title={language.t("provider.connect.opencode.name")}
                 badge={managed().group.workspace}
               />

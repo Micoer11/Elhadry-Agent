@@ -99,7 +99,7 @@ describe("toSessionError", () => {
     expect(SessionRunnerRetry.isRetryable(free)).toBe(false)
     expect(toSessionError(free)).toEqual({
       type: "provider.free-limit",
-      message: "Free usage limit reached. Connect a provider or subscribe to Elhadry Go to keep going, or switch models.",
+      message: "Today's free messages are used up. They reset automatically, or you can switch models.",
       status: 429,
       response: { body: JSON.stringify(freeBody) },
       retryAfterMs: 3_600_000,
@@ -122,8 +122,7 @@ describe("toSessionError", () => {
     expect(SessionRunnerRetry.isRetryable(go)).toBe(false)
     expect(toSessionError(go)).toEqual({
       type: "provider.go-limit",
-      message:
-        "Elhadry Go 5 hour usage limit reached. Switch to a free model, or turn on Extra Usage on the Go page in Elhadry Console to keep going.",
+      message: "Elhadry Go 5 hour usage limit reached. Switch to a free model or try again later.",
       status: 429,
       response: { body: JSON.stringify(goBody) },
       retryAfterMs: 120_000,

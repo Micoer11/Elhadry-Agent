@@ -489,26 +489,71 @@
   height: 100%;
   overflow-y: auto;
   /* A visible thin scrollbar is the only affordance that says the panel scrolls: there is no
-     chrome around the list, so a hidden scrollbar reads as a list that cannot move. */
-  scrollbar-width: thin;
-  scrollbar-color: var(--v2-border-border-muted) transparent;
+     chrome around the list, so a hidden scrollbar reads as a list that cannot move. Styled with the
+     WebKit pseudo-elements only: mixing standard scrollbar-* properties makes Chromium fall back to
+     the native framed scrollbar with arrow buttons. */
   user-select: none;
   container: settings-panel / inline-size;
+  scrollbar-gutter: stable;
 }
 
 .settings-panel::-webkit-scrollbar {
   width: 10px;
+  height: 10px;
+  background: transparent;
 }
 
 .settings-panel::-webkit-scrollbar-track {
   background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .settings-panel::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 999px;
+  background: color-mix(in oklab, var(--v2-border-border-muted) 82%, transparent);
+  background-clip: content-box;
+}
+
+.settings-panel::-webkit-scrollbar-thumb:hover {
   background: var(--v2-border-border-muted);
   background-clip: content-box;
+}
+
+.settings-panel::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.settings-panel::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.settings-screen .settings-nav-groups::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+
+.settings-screen .settings-nav-groups::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.settings-screen .settings-nav-groups::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--v2-border-border-muted) 60%, transparent);
+  background-clip: content-box;
+}
+
+.settings-screen .settings-nav-groups::-webkit-scrollbar-button {
+  display: none;
+}
+
+.settings-screen .settings-nav-groups::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .settings-panel :is(input, textarea, [contenteditable="true"]) {
@@ -1468,6 +1513,30 @@
   }
 }
 
+/* Manage Models groups read as framed cards, collapsed by default until a provider is opened. */
+.settings-manage-models-dialog .settings-models .settings-section {
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background-color: var(--v2-background-bg-layer-01);
+  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
+}
+
+.settings-manage-models-dialog .settings-models .settings-section[data-expanded] {
+  padding-bottom: 10px;
+}
+
+.settings-manage-models-dialog .settings-models-console-groups {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.settings-manage-models-dialog .provider-model-group {
+  background-color: var(--v2-background-bg-base);
+  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
+}
+
 .provider-model-groups--dialog {
   padding-block: 2px;
 }
@@ -1620,14 +1689,6 @@
   color: var(--v2-text-text-muted);
 }
 
-.settings-tunnel-description {
-  max-width: 62ch;
-  font-size: 12px;
-  font-weight: 440;
-  line-height: var(--line-height-compact);
-  color: var(--v2-text-text-muted);
-}
-
 .settings-tunnel-form {
   display: flex;
   flex-direction: column;
@@ -1673,13 +1734,6 @@
 
 .settings-tunnel-reveal[aria-pressed="true"] {
   color: var(--v2-text-text-base);
-}
-
-.settings-tunnel-hint {
-  font-size: 11px;
-  font-weight: 440;
-  line-height: var(--line-height-compact);
-  color: var(--v2-text-text-faint, var(--v2-text-text-muted));
 }
 
 .settings-tunnel-actions {
@@ -2300,4 +2354,628 @@
   > [data-slot="tabs-v2-list"]
   [data-slot="tabs-v2-trigger"] {
   padding-inline: 8px;
+}
+
+/* ==========================================================================
+   Settings redesign — full-window workspace with a branded rail and cards.
+   Scoped to .settings-screen so dialogs that reuse settings rows stay unchanged.
+   ========================================================================== */
+
+.settings-screen {
+  padding: 0;
+  background:
+    radial-gradient(
+      1100px 520px at 100% -12%,
+      color-mix(in oklab, var(--v2-text-text-accent) 10%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      900px 460px at -12% 112%,
+      color-mix(in oklab, var(--v2-text-text-accent) 7%, transparent),
+      transparent 60%
+    ),
+    var(--v2-background-bg-base);
+}
+
+.settings-screen > .settings {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.settings-screen
+  > .settings[data-component="tabs-v2"][data-variant="settings"][data-orientation="vertical"]
+  > .settings-sidebar {
+  width: 268px;
+  min-width: 268px;
+  padding: 18px 18px 24px;
+  border-inline-end: 1px solid color-mix(in oklab, var(--v2-border-border-muted) 72%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--v2-background-bg-layer-02) 94%, var(--v2-text-text-accent) 4%),
+    var(--v2-background-bg-base) 62%
+  );
+}
+
+.settings-screen > .settings > .settings-content {
+  max-width: none;
+  background: color-mix(in oklab, var(--v2-background-bg-base) 88%, transparent);
+}
+
+.settings-screen .settings-close {
+  inset-block-start: 22px;
+  inset-inline-end: 24px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid color-mix(in oklab, var(--v2-border-border-muted) 86%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--v2-background-bg-layer-02) 82%, transparent);
+  color: var(--v2-text-text-muted);
+  box-shadow: 0 8px 22px -18px rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(10px);
+}
+
+.settings-screen .settings-close:hover,
+.settings-screen .settings-close:focus-visible {
+  border-color: color-mix(in oklab, var(--v2-border-border-muted) 100%, transparent);
+  background: var(--v2-background-bg-layer-03);
+  color: var(--v2-text-text-contrast);
+}
+
+.settings-screen .settings-tab-header {
+  padding: 34px 48px 18px;
+  background: linear-gradient(to bottom, var(--v2-background-bg-base) 74%, transparent);
+}
+
+.settings-screen .settings-tab-header::before {
+  display: none;
+}
+
+.settings-screen .settings-tab-header-row {
+  width: 100%;
+  max-width: 920px;
+  margin-inline: auto;
+}
+
+.settings-screen .settings-tab-title {
+  font-size: 24px;
+  font-weight: 660;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--v2-text-text-contrast);
+}
+
+.settings-screen .settings-tab-header-row > div > span {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.settings-screen .settings-tab-body {
+  width: 100%;
+  max-width: 920px;
+  margin-inline: auto;
+  padding: 8px 48px 96px;
+  gap: 24px;
+}
+
+.settings-screen .settings-tab-body--sectioned {
+  padding-top: 8px;
+}
+
+.settings-screen .settings-section {
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid color-mix(in oklab, var(--v2-border-border-muted) 82%, transparent);
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--v2-background-bg-layer-02) 88%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 5%, transparent),
+    0 18px 40px -34px rgb(0 0 0 / 0.5);
+}
+
+.settings-screen .settings-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 660;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--v2-text-text-muted);
+}
+
+.settings-screen .settings-section-title::before {
+  content: "";
+  width: 18px;
+  height: 2px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--v2-text-text-accent);
+}
+
+.settings-screen [data-component="settings-list"] {
+  padding-inline: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.settings-screen [data-component="settings-list"][data-variant="catalog"] {
+  padding-inline: 0;
+}
+
+.settings-screen [data-component="settings-row"] {
+  margin-inline: -12px;
+  padding: 15px 12px;
+  border-bottom-color: color-mix(in oklab, var(--v2-border-border-base) 76%, transparent);
+  border-radius: 12px;
+  transition: background-color 120ms ease;
+}
+
+.settings-screen [data-component="settings-row"]:hover {
+  background: color-mix(in oklab, var(--v2-overlay-simple-overlay-hover) 82%, transparent);
+}
+
+.settings-screen [data-component="settings-row"]:last-child {
+  border-bottom: none;
+}
+
+.settings-screen [data-slot="settings-row-title"] {
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.settings-screen [data-slot="settings-row-description"] {
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.settings-screen .settings-provider-row {
+  margin-inline: -12px;
+  padding: 12px;
+  border-bottom-color: color-mix(in oklab, var(--v2-border-border-base) 72%, transparent);
+  border-radius: 12px;
+  transition: background-color 120ms ease;
+}
+
+.settings-screen .settings-provider-row:hover {
+  background: color-mix(in oklab, var(--v2-overlay-simple-overlay-hover) 82%, transparent);
+}
+
+.settings-screen [data-component="connected-providers-section"] .settings-provider-row,
+.settings-screen .settings-provider-console-header {
+  min-height: 56px;
+}
+
+.settings-screen .settings-provider-console {
+  margin-inline: -12px;
+  border-bottom-color: color-mix(in oklab, var(--v2-border-border-base) 72%, transparent);
+  border-radius: 12px;
+  transition: background-color 120ms ease;
+}
+
+.settings-screen .settings-provider-console:hover {
+  background: color-mix(in oklab, var(--v2-overlay-simple-overlay-hover) 82%, transparent);
+}
+
+.settings-screen .settings-provider-console-header {
+  padding: 12px;
+}
+
+.settings-screen .settings-provider-console-list {
+  padding: 0 12px 12px;
+}
+
+.settings-screen .settings-provider-console-separator {
+  margin-bottom: 8px;
+  background: color-mix(in oklab, var(--v2-border-border-muted) 68%, transparent);
+}
+
+.settings-screen .settings-provider-console-item {
+  border-radius: 8px;
+}
+
+.settings-screen .settings-provider-icon {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--v2-icon-icon-base);
+}
+
+.settings-screen .settings-provider-lead {
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-screen .settings-provider-copy {
+  gap: 3px;
+}
+
+.settings-screen .settings-provider-main {
+  gap: 8px;
+}
+
+.settings-screen .settings-provider-name {
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.settings-screen .settings-provider-badge[data-component="tag"] {
+  height: 20px;
+  padding-inline: 8px;
+  border: 1px solid color-mix(in oklab, var(--v2-border-border-muted) 74%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--v2-background-bg-layer-03) 70%, transparent);
+  color: var(--v2-text-text-muted);
+  font-size: 11px;
+  font-weight: 560;
+  line-height: 16px;
+  letter-spacing: 0;
+}
+
+.settings-screen .settings-provider-account-actions {
+  gap: 4px;
+}
+
+.settings-screen .settings-provider-account-trigger[data-component="button-v2"] {
+  gap: 6px;
+  height: 30px;
+  padding-inline: 11px 8px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--v2-background-bg-layer-02) 84%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v2-border-border-muted) 74%, transparent);
+  color: var(--v2-text-text-base);
+  font-size: 12px;
+  font-weight: 530;
+  transition:
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.settings-screen .settings-provider-account-trigger[data-component="button-v2"]:is(:hover, [data-expanded="true"]):not(:disabled) {
+  background: color-mix(in oklab, var(--v2-background-bg-layer-03) 86%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v2-border-border-muted) 100%, transparent);
+}
+
+.settings-screen .settings-provider-account-actions > [data-component="button-v2"] {
+  border-radius: 999px;
+}
+
+/* Menus portal outside the settings screen, so these stay unscoped. */
+.settings-provider-account-menu[data-component="menu-v2-content"] {
+  width: min(260px, calc(100vw - 32px));
+  padding: 6px;
+  overflow: visible;
+  border: 1px solid color-mix(in oklab, var(--v2-border-border-muted) 82%, transparent);
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--v2-background-bg-layer-01) 96%, var(--v2-background-bg-base));
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 5%, transparent),
+    var(--v2-elevation-floating);
+}
+
+.settings-provider-account-menu.settings-provider-account-action-menu[data-component="menu-v2-content"] {
+  width: min(196px, calc(100vw - 32px));
+}
+
+.settings-provider-account-menu [data-component="menu-v2-item"] {
+  gap: 8px;
+  height: 30px;
+  padding-inline: 9px;
+  border-radius: 8px;
+}
+
+.settings-provider-account-menu [data-slot="menu-v2-group-label"] {
+  padding-inline: 9px;
+  color: var(--v2-text-text-faint);
+  font-size: 10px;
+  font-weight: 660;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:dir(rtl) .settings-provider-account-menu [data-slot="menu-v2-group-label"] {
+  letter-spacing: 0;
+}
+
+.settings-provider-account-menu [data-component="menu-v2-item"].settings-provider-account-remove {
+  color: var(--v2-state-fg-danger);
+}
+
+.settings-provider-account-menu [data-component="menu-v2-item"].settings-provider-account-remove:hover,
+.settings-provider-account-menu [data-component="menu-v2-item"].settings-provider-account-remove[data-highlighted] {
+  color: var(--v2-state-fg-danger);
+  background: color-mix(in oklab, var(--v2-state-fg-danger) 12%, transparent);
+}
+
+.settings-provider-account-menu [data-slot="menu-v2-separator"] {
+  width: 100%;
+  margin: 4px 0;
+  background: color-mix(in oklab, var(--v2-border-border-muted) 64%, transparent);
+}
+
+.settings-screen .settings-provider-console-toggle {
+  min-height: 26px;
+  padding-inline: 8px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.settings-screen .settings-provider-console-item {
+  min-height: 30px;
+  padding-inline: 10px;
+  font-weight: 470;
+}
+
+:dir(rtl) .settings-screen .settings-provider-console-chevron {
+  transform: scaleX(-1);
+}
+
+:dir(rtl) .settings-screen .settings-provider-console-chevron.open {
+  transform: scaleX(-1) rotate(-90deg);
+}
+
+:dir(rtl) .settings-screen .settings-provider-console-item-chevron {
+  transform: scaleX(-1);
+}
+
+.settings-screen [data-component="button-v2"] {
+  border-radius: 10px;
+  font-weight: 560;
+}
+
+.settings-screen .settings-nav {
+  gap: 6px;
+}
+
+.settings-screen .settings-nav-heading {
+  padding: 0 10px 8px;
+}
+
+.settings-screen .settings-nav-title {
+  margin: 0;
+  padding: 0;
+  color: var(--v2-text-text-contrast);
+  font-size: 24px;
+  font-weight: 660;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+}
+
+.settings-screen .settings-nav > .settings-back {
+  height: 32px;
+  padding-inline: 10px;
+  border-radius: 10px;
+  color: var(--v2-text-text-muted);
+}
+
+.settings-screen .settings-nav > .settings-back:hover,
+.settings-screen .settings-nav > .settings-back:focus-visible {
+  background: var(--v2-overlay-simple-overlay-hover);
+  color: var(--v2-text-text-contrast);
+}
+
+.settings-screen .settings-nav-groups {
+  gap: 18px;
+}
+
+.settings-screen .settings-nav-group {
+  gap: 4px;
+}
+
+.settings-screen .settings-nav-group-header {
+  height: 22px;
+  padding-inline: 10px;
+  color: var(--v2-text-text-faint);
+  font-size: 10px;
+  font-weight: 680;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.settings-screen .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"] {
+  position: relative;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--v2-text-text-muted);
+}
+
+.settings-screen .settings-nav-groups [data-slot="tabs-v2-trigger"] {
+  gap: 10px;
+  padding-inline: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.settings-screen .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"]:has([data-selected]) {
+  background: color-mix(in oklab, var(--v2-text-text-accent) 14%, transparent);
+  color: var(--v2-text-text-contrast);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v2-text-text-accent) 24%, transparent);
+}
+
+.settings-screen
+  .settings-nav-groups
+  [data-slot="tabs-v2-trigger-wrapper"]:has([data-selected])
+  [data-slot="tabs-v2-trigger"]
+  svg {
+  color: var(--v2-text-text-accent);
+}
+
+.settings-screen .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"]:has([data-selected])::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--v2-text-text-accent);
+  transform: translateY(-50%);
+}
+
+.settings-screen .settings-search [data-component="text-input-v2"] {
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--v2-background-bg-layer-03) 72%, transparent);
+}
+
+@media (hover: hover) {
+  .settings-screen .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"]:not(:has([data-selected])):hover {
+    background: var(--v2-overlay-simple-overlay-hover);
+  }
+}
+
+@container settings-screen (max-width: 799px) {
+  .settings-screen .settings-tab-header {
+    padding: 16px var(--settings-mobile-inner-inset, 16px) 8px;
+    background: var(--v2-background-bg-base);
+  }
+
+  .settings-screen .settings-tab-body {
+    padding-inline: var(--settings-mobile-inner-inset, 16px);
+    padding-bottom: 64px;
+  }
+
+  .settings-screen .settings-tab-title {
+    font-size: 21px;
+  }
+
+  .settings-screen .settings-section {
+    padding: 14px;
+    border-radius: 15px;
+  }
+
+  .settings-screen .settings-close {
+    display: none;
+  }
+
+  .settings-screen > .settings > .settings-content {
+    background: var(--v2-background-bg-base);
+  }
+}
+
+/* Header accent, primary action and about-card polish for the full-window workspace. */
+.settings-screen .settings-tab-header-row {
+  gap: 14px;
+}
+
+:dir(rtl) .settings-screen .settings-tab-title,
+:dir(rtl) .settings-screen .settings-nav-title,
+:dir(rtl) .settings-screen .settings-section-title,
+:dir(rtl) .settings-screen .settings-nav-group-header {
+  letter-spacing: 0;
+}
+
+.settings-screen .settings-tab-title {
+  position: relative;
+  padding-inline-start: 15px;
+}
+
+.settings-screen .settings-tab-title::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.12em;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--v2-text-text-accent) 92%, white),
+    color-mix(in oklab, var(--v2-text-text-accent) 48%, transparent)
+  );
+}
+
+.settings-screen .settings-tab-header-row > div > span {
+  max-width: 62ch;
+}
+
+.settings-screen [data-component="button-v2"] {
+  min-height: 30px;
+  padding-inline: 13px;
+  border-radius: 10px;
+  font-weight: 560;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+.settings-screen [data-component="button-v2"]:not(:disabled):active {
+  transform: translateY(0.5px);
+}
+
+.settings-screen [data-component="button-v2"][data-variant="contrast"] {
+  box-shadow: 0 10px 24px -16px color-mix(in oklab, var(--v2-text-text-accent) 68%, transparent);
+}
+
+.settings-screen [data-component="button-v2"][data-variant="outline"] {
+  background: color-mix(in oklab, var(--v2-background-bg-layer-02) 74%, transparent);
+}
+
+.settings-screen .settings-about {
+  display: flex;
+  justify-content: center;
+}
+
+.settings-screen .settings-about-content {
+  width: min(100%, 620px);
+  min-height: 0;
+  margin-block: auto;
+  padding: 56px 48px;
+  border: 1px solid color-mix(in oklab, var(--v2-border-border-muted) 82%, transparent);
+  border-radius: 24px;
+  background:
+    radial-gradient(
+      520px 260px at 50% -20%,
+      color-mix(in oklab, var(--v2-text-text-accent) 12%, transparent),
+      transparent 70%
+    ),
+    color-mix(in oklab, var(--v2-background-bg-layer-02) 88%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 6%, transparent),
+    0 26px 60px -44px rgb(0 0 0 / 0.6);
+}
+
+.settings-screen .settings-about-wordmark {
+  width: 260px;
+  height: 36px;
+  opacity: 0.92;
+  color: var(--v2-text-text-contrast);
+}
+
+.settings-screen .settings-about-link {
+  color: var(--v2-text-text-accent);
+  font-weight: 560;
+}
+
+.settings-screen .settings-about-link:hover,
+.settings-screen .settings-about-link:focus-visible {
+  color: var(--v2-text-text-accent-hover);
+}
+
+.settings-screen .settings-search [data-component="text-input-v2"]:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--v2-text-text-accent) 20%, transparent);
+}
+
+@media (max-width: 767px) {
+  .settings-screen .settings-about-content {
+    padding: 36px 22px;
+    border-radius: 18px;
+  }
+
+  .settings-screen .settings-about-wordmark {
+    width: 200px;
+    height: 28px;
+  }
 }

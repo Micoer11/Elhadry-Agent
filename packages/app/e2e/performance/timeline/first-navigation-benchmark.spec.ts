@@ -7,17 +7,17 @@ import {
   installTimelineSettings,
   mockStressTimeline,
 } from "../../utils/session-fixture"
-import { draftHref, sessionHref } from "../../utils/app"
+import { sessionHref } from "../../utils/app"
+import { sidebarSessionRow } from "../../utils/workspace"
 import { waitForStableTimeline } from "./session-tab-switch-probe"
 
 const contentSelector = '[data-message-id], [data-component="composer-editor"]'
 
-const draftID = "draft_first_navigation"
-
 benchmark.describe("performance: first navigation paint", () => {
-  benchmark("opens an unvisited session tab without a blank frame", async ({ page, report }) => {
+  benchmark("opens an unvisited session from the sidebar without a blank frame", async ({ page, report }) => {
     await setup(page)
     const href = sessionHref(fixture.targetID)
+    const row = sidebarSessionRow(page, fixture.expected.targetTitle)
 
     const result = await measureFirstNavigation(page, {
       href,
@@ -25,8 +25,9 @@ benchmark.describe("performance: first navigation paint", () => {
       sourceSelector: messageSelector(fixture.expected.sourceMessageIDs.at(-1)!),
       destinationSelector: messageSelector(fixture.expected.targetMessageIDs.at(-1)!),
       contentSelector,
+      trigger: '[data-action="sidebar-project-session"]',
       navigate: async () => {
-        await page.locator(`[data-slot="titlebar-tabs"] a[href="${href}"]`).first().click()
+        await row.click()
         await expectSessionTitle(page, fixture.expected.targetTitle)
       },
     })
@@ -37,17 +38,17 @@ benchmark.describe("performance: first navigation paint", () => {
   })
 
   benchmark("opens the new session page before its lazy module is used", async ({ page, report }) => {
-    await setup(page, draftID)
-    const href = draftHref(draftID)
+    await setup(page)
 
     const result = await measureFirstNavigation(page, {
-      href,
-      destinationPath: href,
+      href: "/new-session?draftId=*",
+      destinationPath: "/new-session?draftId=*",
       sourceSelector: messageSelector(fixture.expected.sourceMessageIDs.at(-1)!),
       destinationSelector: '[data-component="composer-editor"]',
       contentSelector,
+      trigger: '[data-action="sidebar-new-session"]',
       navigate: async () => {
-        await page.locator(`[data-slot="titlebar-tabs"] a[href="${href}"]`).first().click()
+        await page.locator('[data-action="sidebar-new-session"]').click()
         await expect(page.locator('[data-component="composer-editor"]')).toBeVisible()
       },
     })
@@ -58,20 +59,12 @@ benchmark.describe("performance: first navigation paint", () => {
   })
 
   benchmark("opens a session from the new session page without a blank frame", async ({ page, report }) => {
-    await mockStressTimeline(page)
-    await installTimelineSettings(page)
-    await installStressSessionTabs(page, { draftID })
-    await page.goto("/")
-
-    const draftLink = draftHref(draftID)
-    const draftTab = page.locator(`[data-slot="titlebar-tabs"] a[href="${draftLink}"]`)
-    await expect(draftTab).toHaveCount(1)
-    await draftTab.click()
+    await setup(page)
+    await page.locator('[data-action="sidebar-new-session"]').click()
     await expect(page.locator('[data-component="new-session"]')).toBeVisible()
 
     const href = sessionHref(fixture.targetID)
-    const sessionTab = page.locator(`[data-slot="titlebar-tabs"] a[href="${href}"]`)
-    await expect(sessionTab).toHaveCount(1)
+    const row = sidebarSessionRow(page, fixture.expected.targetTitle)
 
     const result = await measureFirstNavigation(page, {
       href,
@@ -79,8 +72,9 @@ benchmark.describe("performance: first navigation paint", () => {
       sourceSelector: '[data-component="new-session"]',
       destinationSelector: messageSelector(fixture.expected.targetMessageIDs.at(-1)!),
       contentSelector,
+      trigger: '[data-action="sidebar-project-session"]',
       navigate: async () => {
-        await sessionTab.click()
+        await row.click()
         await expectSessionTitle(page, fixture.expected.targetTitle)
       },
     })
@@ -112,10 +106,10 @@ benchmark.describe("performance: first navigation paint", () => {
   })
 })
 
-async function setup(page: Parameters<typeof mockStressTimeline>[0], draft?: string) {
+async function setup(page: Parameters<typeof mockStressTimeline>[0]) {
   await mockStressTimeline(page)
   await installTimelineSettings(page)
-  await installStressSessionTabs(page, draft ? { draftID: draft } : undefined)
+  await installStressSessionTabs(page)
   await page.goto(sessionHref(fixture.sourceID))
   await expectSessionTitle(page, fixture.expected.sourceTitle)
   await waitForStableTimeline(page, fixture.expected.sourceMessageIDs.at(-1)!)

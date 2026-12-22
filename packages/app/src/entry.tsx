@@ -4,7 +4,8 @@ import "@/runtime/polyfills"
 import { init } from "@sentry/solid"
 import { render } from "solid-js/web"
 import { AppBaseProviders, AppInterface } from "@/app"
-import { loadInitialLocale } from "@/runtime/i18n/language"
+import { loadInitialLocale, loadLocaleDict, normalizeLocale, type Locale } from "@/runtime/i18n/language"
+import { loadServerLocale } from "@/runtime/i18n/server-preferences"
 import { PlatformProvider } from "@/runtime/platform/platform"
 import { createWebPlatform } from "@/runtime/platform/web"
 import { isStandalone, PwaRoutePersistence, restorePwaRoute } from "@/runtime/platform/pwa"
@@ -37,7 +38,28 @@ const clearAuthToken = () => {
 const web = createWebPlatform(pkg.version)
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js"), { once: true })
+  window.addEventListener(
+    "load",
+    () => {
+      const hadController = Boolean(navigator.serviceWorker.controller)
+      let reloading = false
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!hadController || reloading) return
+        reloading = true
+        window.location.reload()
+      })
+      void navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .then((registration) => {
+          // A worker left waiting by an earlier visit can take over before the user starts working.
+          if (registration.waiting) registration.waiting.postMessage({ type: "SKIP_WAITING" })
+
+          return registration.update()
+        })
+        .catch(() => undefined)
+    },
+    { once: true },
+  )
 }
 
 if (import.meta.env.VITE_SENTRY_DSN) {
@@ -62,8 +84,22 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 if (root instanceof HTMLElement && root.dataset.elhadryMounted === undefined) {
   // Lazy chunks can import the entry chunk back under a distinct URL, so claim the root before async startup.
   root.dataset.elhadryMounted = ""
-  void loadInitialLocale().then((locale) => {
-    const auth = authFromToken(new URLSearchParams(location.search).get("auth_token"))
+  void (async () => {
+    let locale: Locale = await loadInitialLocale()
+    const serverUrl = web.currentServerUrl
+    const tokenAuth = authFromToken(new URLSearchParams(location.search).get("auth_token"))
+    const remote = serverUrl ? await loadServerLocale(serverUrl, tokenAuth?.password) : undefined
+
+    if (remote) {
+      locale = normalizeLocale(remote)
+      await loadLocaleDict(locale).catch(() => undefined)
+
+      try {
+        localStorage.setItem("elhadry.global.dat:language", JSON.stringify({ locale }))
+      } catch {}
+    }
+
+    const auth = tokenAuth
     clearAuthToken()
     const standalone = isStandalone()
     root.dataset.standalone = String(standalone)
@@ -97,5 +133,5 @@ if (root instanceof HTMLElement && root.dataset.elhadryMounted === undefined) {
       ),
       root,
     )
-  })
+  })()
 }

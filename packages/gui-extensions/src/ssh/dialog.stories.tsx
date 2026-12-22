@@ -4,15 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
 import { onCleanup, onMount, Show } from "solid-js"
 import {
   DialogSsh,
-  HomeProjectsView,
   PlatformProvider,
-  ServerConnection,
   SshConnectionPanel,
   SshProvider,
   SshServerSettings,
-  useLanguage,
   useSsh,
-  useSshAuthenticate,
   type SshItem,
   type SshPlatform,
   type SshState,
@@ -161,8 +157,6 @@ function Fixture(props: {
             <AuthenticationSettings />
           ) : props.session ? (
             <AuthenticationSession />
-          ) : props.initial === "required" ? (
-            <AuthenticationHome />
           ) : (
             <Open initial={props.initial} />
           )}
@@ -213,76 +207,6 @@ function AuthenticationSession() {
   )
 }
 
-function AuthenticationHome() {
-  const language = useLanguage()
-  const ssh = useSsh()
-  const authenticate = useSshAuthenticate()
-
-  const server: ServerConnection.Ssh = {
-    type: "ssh",
-    id: "story",
-    host: "linuxbook",
-    displayName: "linuxbook",
-    label: "SSH",
-    http: { url: "http://127.0.0.1:0" },
-    get authenticationRequired() {
-      return ssh.servers[0]?.stage === "authentication"
-    },
-    get connecting() {
-      return ssh.servers[0]?.stage === "connecting"
-    },
-  }
-
-  const projects = [{ worktree: "/home/user/project", expanded: true }]
-
-  return (
-    <div style={{ width: "min(100%, 340px)" }}>
-      <HomeProjectsView
-        dropdown
-        language={language}
-        servers={[server]}
-        projects={projects}
-        recentlyClosed={[]}
-        selection={{ server: ServerConnection.key(server) }}
-        homedir="/home/user"
-        serverHealth={() => ({ healthy: ssh.servers[0]?.stage === "ready" })}
-        projectsForServer={() => projects}
-        collapsed={() => false}
-        canRevealProject={() => false}
-        hasUnread={() => false}
-        onWheel={() => {}}
-        onChooseProject={(server) => {
-          authenticate(server)
-        }}
-        onFocusServer={(server) => {
-          authenticate(server)
-        }}
-        onAuthenticateServer={(server) => {
-          authenticate(server)
-        }}
-        onToggleCollapsed={() => {}}
-        onEditServer={() => {}}
-        canRemoveServer={() => false}
-        onRemoveServer={() => {}}
-        canHideServer={() => false}
-        onHideServer={() => {}}
-        onMoveProject={() => {}}
-        onSelectProject={() => {}}
-        onAddProjects={() => {}}
-        onOpenProjectNewSession={() => {}}
-        canImportSession={false}
-        onImportSession={() => {}}
-        onEditProject={() => {}}
-        onRevealProject={() => {}}
-        onClearNotifications={() => {}}
-        onCloseProject={() => {}}
-        onOpenSettings={() => {}}
-        onOpenHelp={() => {}}
-      />
-    </div>
-  )
-}
-
 function Open(props: { initial?: string }) {
   const dialog = useDialog()
 
@@ -300,8 +224,6 @@ function Open(props: { initial?: string }) {
 }
 
 export default { title: "App/Dialogs/SSH", id: "app-dialog-ssh" }
-
-export const AuthenticationRequired = { render: () => <Fixture initial="required" /> }
 
 export const SettingsReconnect = { render: () => <Fixture initial="required" settings connectionDelay={200} /> }
 

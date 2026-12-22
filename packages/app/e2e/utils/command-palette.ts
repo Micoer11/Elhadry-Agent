@@ -25,7 +25,7 @@ export function captureConsoleWarnings(page: Page) {
   return warnings
 }
 
-export async function openCommandPalette(page: Page, home = false) {
+export async function openCommandPalette(page: Page) {
   const mock = await mockOpenCodeServer(page, {
     directory: paletteSession.directory,
     project: project({ id: paletteSession.projectID, directory: paletteSession.directory, name: "command-palette" }),
@@ -35,17 +35,8 @@ export async function openCommandPalette(page: Page, home = false) {
     findFiles: () => [],
   })
 
-  await page.goto(home ? "/" : sessionHref(paletteSession.id))
-
-  if (home) {
-    await expect(
-      page.getByRole("region", { name: "Recent sessions" }).getByRole("button", { name: /Palette fixture session/ }),
-    ).toBeEnabled({ timeout: APP_READY_TIMEOUT })
-  }
-
-  if (!home) {
-    await expect(page.locator('[data-component="composer-editor"]')).toBeEditable({ timeout: APP_READY_TIMEOUT })
-  }
+  await page.goto(sessionHref(paletteSession.id))
+  await expect(page.locator('[data-component="composer-editor"]')).toBeEditable({ timeout: APP_READY_TIMEOUT })
 
   await page.keyboard.press("ControlOrMeta+Shift+P")
   const dialog = page.getByRole("dialog")

@@ -81,6 +81,11 @@ export const FilesWriteClipboardText = Rpc.make("FilesWriteClipboardText", {
   payload: { text: Schema.String },
 })
 
+export const FilesTranscribeAudio = Rpc.make("FilesTranscribeAudio", {
+  payload: { audio: Transferable.Uint8Array, language: Schema.String },
+  success: Schema.String,
+})
+
 export const FileRpcs = RpcGroup.make(
   FilesOpenDirectoryPicker,
   FilesOpenFilePicker,
@@ -94,4 +99,5 @@ export const FileRpcs = RpcGroup.make(
   FilesRevealPath,
   FilesReadClipboardImage,
   FilesWriteClipboardText,
+  FilesTranscribeAudio,
 )

@@ -1,6 +1,5 @@
 import { Route, useParams } from "@solidjs/router"
-import { createMemo, lazy, Show, Suspense, type ParentProps } from "solid-js"
-import { Home } from "@/home/route"
+import { createMemo, For, lazy, Show, Suspense, type ParentProps } from "solid-js"
 import { ServerProvider } from "@/runtime/server/current"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -9,7 +8,9 @@ import { LayoutProvider } from "@/shell/state/layout"
 import { SettingsSurfaceProvider } from "@/settings/surface"
 import Shell from "@/shell/shell"
 import { requireServerKey } from "./session"
+import { RootRoute } from "./root"
 import { ExtensionAttachment } from "@/runtime/extension/root"
+import { DeepSeekReloginHost } from "@/shell/notifications/deepseek-relogin"
 
 export const File = lazy(() => import("@elhadry/session-ui/file").then((module) => ({ default: module.File })))
 
@@ -53,7 +54,7 @@ export function preloadRoute(url: string) {
 export function AppRoutes() {
   return (
     <Route component={AppLayout}>
-      <Route path="/" component={Home} />
+      <Route path="/" component={RootRoute} />
       <Route path="/settings" component={SettingsScreen} />
       <Route path="/schedules" component={SchedulesScreen} />
       <Route path="/connections" component={ConnectionsScreen} />
@@ -114,6 +115,13 @@ function AppLayout(props: ParentProps) {
         <SettingsSurfaceProvider>
           <ExtensionAttachment>
             <Shell>{props.children}</Shell>
+            <For each={servers.list}>
+              {(conn) => (
+                <ServerProvider conn={conn}>
+                  <DeepSeekReloginHost serverKey={ServerConnection.key(conn)} />
+                </ServerProvider>
+              )}
+            </For>
           </ExtensionAttachment>
         </SettingsSurfaceProvider>
       </LayoutProvider>

@@ -1,0 +1,112 @@
+[data-component="session-compaction-message"] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+[data-component="session-compaction-message"] [data-slot="compaction-divider"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding-block: 8px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 13px;
+  font-weight: 450;
+  line-height: var(--line-height-compact);
+}
+
+[data-component="session-compaction-message"] [data-slot="compaction-line"] {
+  flex: 1 1 0;
+  min-width: 16px;
+  height: 1px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.5);
+}
+
+[data-component="session-compaction-message"] [data-slot="session-compaction-label-wrap"],
+[data-component="session-compaction-message"] [data-slot="session-compaction-toggle"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 82%;
+  color: inherit;
+}
+
+[data-component="session-compaction-message"] [data-slot="session-compaction-toggle"] {
+  appearance: none;
+  margin: 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+[data-component="session-compaction-message"] [data-slot="session-compaction-toggle"]:hover,
+[data-component="session-compaction-message"] [data-slot="session-compaction-toggle"]:focus-visible {
+  color: #fff;
+  background-color: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+[data-component="session-compaction-message"] [data-slot="session-compaction-toggle"]:focus-visible {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+[data-component="session-compaction-message"] [data-slot="session-compaction-label-text"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+[data-component="session-compaction-message"] [data-slot="session-compaction-label"] {
+  color: inherit;
+  font-weight: 500;
+}
+
+[data-component="session-compaction-message"] [data-slot="session-compaction-usage-separator"] {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+[data-component="session-compaction-message"] [data-slot="session-compaction-usage"] {
+  color: rgba(255, 255, 255, 0.55);
+  font-weight: 400;
+}
+
+[data-component="session-compaction-message"] [data-component="text-shimmer"] {
+  --text-shimmer-base-color: rgba(255, 255, 255, 0.62);
+  --text-shimmer-peak-color: #ffffff;
+  --text-shimmer-duration: 1500ms;
+  font-weight: 500;
+}
+
+[data-component="session-compaction-message"] .session-compaction-chevron {
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition:
+    transform 150ms ease,
+    opacity 150ms ease;
+}
+
+[data-component="session-compaction-message"] .session-compaction-chevron.open {
+  transform: rotate(180deg);
+  opacity: 1;
+}
+
+[data-component="session-compaction-message"] [data-slot="session-compaction-summary"] {
+  margin-block: 2px 8px;
+}

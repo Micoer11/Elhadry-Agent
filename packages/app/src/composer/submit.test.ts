@@ -25,6 +25,7 @@ const selection = {
   current: () => selectedModel,
   recent: () => [selectedModel],
   list: () => [selectedModel],
+  refreshCatalog: async () => true,
   cycle() {},
   set() {},
   visible: () => true,

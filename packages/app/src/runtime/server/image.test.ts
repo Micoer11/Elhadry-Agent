@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test"
+import { Schema } from "effect"
 import { createApiForServer } from "./api"
-import { readLocalImage } from "./image"
+import { readLocalImage, readLocalMedia } from "./image"
+
+const RequestError = Schema.TaggedStruct("RequestError", { message: Schema.String })
+
+const FileNotFoundError = Schema.TaggedStruct("FileNotFoundError", { path: Schema.String, message: Schema.String })
 
 function setup(
   respond: (init?: RequestInit) => Response | Promise<Response> = () => new Response(new Uint8Array([0, 127, 255])),
@@ -9,6 +14,7 @@ function setup(
 
   const api = createApiForServer({
     server: { url: "https://server.example:4096", password: "secret" },
+    // SAFETY: createApiForServer only calls fetch(input, init), and this stub accepts the same input and init shapes.
     fetch: (async (input: string | URL | Request, init?: RequestInit) => {
       requests.push({ url: new URL(input instanceof Request ? input.url : input), init })
 
@@ -101,9 +107,9 @@ describe("readLocalImage", () => {
   })
 
   test.each([
-    [400, { _tag: "RequestError", message: "Cannot read image" }],
-    [401, { _tag: "RequestError", message: "Cannot read image" }],
-    [404, { _tag: "FileNotFoundError", path: "image.png", message: "File not found: image.png" }],
+    [400, RequestError.make({ message: "Cannot read image" })],
+    [401, RequestError.make({ message: "Cannot read image" })],
+    [404, FileNotFoundError.make({ path: "image.png", message: "File not found: image.png" })],
   ])("propagates declared API errors (%s)", async (status, error) => {
     const { api } = setup(() => Response.json(error, { status }))
     await expect(readLocalImage(api, "/repo", "image.png", new AbortController().signal)).rejects.toMatchObject(error)
@@ -137,5 +143,72 @@ describe("readLocalImage", () => {
     expect(requests[0].init?.signal).toBe(controller.signal)
     controller.abort()
     await expect(result).rejects.toMatchObject({ reason: "Transport", cause: controller.signal.reason })
+  })
+})
+
+describe("readLocalMedia", () => {
+  test.each([
+    ["C:\\tmp\\uploads\\image.png", "image/png", "/api/fs/read/image.png", "C:/tmp/uploads/"],
+    ["D:\\clips\\demo.MOV", "video/quicktime", "/api/fs/read/demo.MOV", "D:/clips/"],
+    ["/tmp/opencode/clip.mp4", "video/mp4", "/api/fs/read/clip.mp4", "/tmp/opencode/"],
+  ])("reads %s with the correct location and authentication", async (path, type, encoded, directory) => {
+    const { api, requests } = setup()
+    const signal = new AbortController().signal
+    const blob = await readLocalMedia(api, "/workspace/project", path, signal)
+
+    expect(blob).toBeInstanceOf(Blob)
+    expect(blob?.type).toBe(type)
+    expect(new Uint8Array(await blob!.arrayBuffer())).toEqual(new Uint8Array([0, 127, 255]))
+    expect(requests).toHaveLength(1)
+    expect(requests[0].url.origin).toBe("https://server.example:4096")
+    expect(requests[0].url.pathname).toBe(encoded)
+    expect([...requests[0].url.searchParams]).toEqual([["location[directory]", directory]])
+    expect(requests[0].init?.method).toBe("GET")
+    expect(new Headers(requests[0].init?.headers).get("authorization")).toBe(`Basic ${btoa("elhadry:secret")}`)
+    expect(requests[0].init?.signal).toBe(signal)
+  })
+
+  test("normalizes relative backslash paths against the supplied directory", async () => {
+    const { api, requests } = setup()
+    await readLocalMedia(api, "C:\\project", "clips\\demo.webm", new AbortController().signal)
+
+    expect(requests[0].url.pathname).toBe("/api/fs/read/clips/demo.webm")
+    expect([...requests[0].url.searchParams]).toEqual([["location[directory]", "C:\\project"]])
+  })
+
+  test.each([
+    ["mp4", "video/mp4"],
+    ["m4v", "video/mp4"],
+    ["webm", "video/webm"],
+    ["mov", "video/quicktime"],
+    ["ogv", "video/ogg"],
+    ["mkv", "video/x-matroska"],
+    ["avi", "video/x-msvideo"],
+    ["JPG", "image/jpeg"],
+  ])("uses the MIME type for .%s rather than the response header", async (extension, type) => {
+    const { api } = setup(
+      () => new Response("media bytes", { headers: { "content-type": "application/octet-stream" } }),
+    )
+
+    const blob = await readLocalMedia(api, "/repo", `clip.${extension}`, new AbortController().signal)
+    expect(blob?.type).toBe(type)
+    expect(await blob?.text()).toBe("media bytes")
+  })
+
+  test.each([
+    "https://example.com/clip.mp4",
+    "file:///tmp/clip.mp4",
+    "data:video/mp4;base64,clip.mp4",
+    "C:clip.mp4",
+    "\\\\server\\share\\clip.mp4",
+    "//server/share/clip.mp4",
+    "clip.txt",
+    "clip.mp4/",
+    "clip.mp4.txt",
+    "",
+  ])("does not request unsupported input %s", async (path) => {
+    const { api, requests } = setup()
+    expect(await readLocalMedia(api, "/repo", path, new AbortController().signal)).toBeUndefined()
+    expect(requests).toHaveLength(0)
   })
 })

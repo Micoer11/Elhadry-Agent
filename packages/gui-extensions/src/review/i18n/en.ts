@@ -12,4 +12,14 @@ export default {
   noChanges: "No changes",
   "settings.wrapLines.title": "Wrap lines",
   "settings.wrapLines.description": "Wrap long lines in mobile diffs instead of scrolling horizontally",
+  "revert.file": "Revert file",
+  "revert.all": "Revert all changes",
+  "revert.title": "Revert changes?",
+  "revert.fileDescription":
+    'Restore "{{file}}" to its last committed state? Its uncommitted changes will be discarded.',
+  "revert.allDescription":
+    "Restore all changed files ({{count}}) to their last committed state? Their uncommitted changes will be discarded.",
+  "revert.confirm": "Revert",
+  "revert.done": "Changes reverted",
+  "revert.failed": "Could not revert changes",
 }

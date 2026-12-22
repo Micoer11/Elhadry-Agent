@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import type { Schema } from "effect"
 import type { OpenCodeEvent, WorktreeDirectory } from "@elhadry/client/promise"
 import { draftHref, expectPath, provider, sessionHref } from "../utils/app"
 import type { MockAnswer } from "../utils/mock-server"
-import { openDraft, openSession, openWorktreeDraft, type WorkspaceInput } from "../utils/workspace"
+import { openDraft, openSession, openSidebarSession, openWorktreeDraft, sidebarSessionRow, type WorkspaceInput } from "../utils/workspace"
 
 const directory = "C:/OpenCode/WorkspacePending"
 
@@ -24,9 +25,6 @@ const editor = (page: Page) => page.locator('[data-component="composer-editor"]'
 
 const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 
-const tabLink = (page: Page, sessionID: string) =>
-  page.locator(`[data-titlebar-tab-link][href="${sessionHref(sessionID)}"]`)
-
 // A draft on the local project (C:/OpenCode/WorkspacePending) beside one other session tab.
 const pendingDraft = {
   name: "WorkspacePending",
@@ -37,7 +35,7 @@ const pendingDraft = {
   createdSessionTitle: "Created workspace session",
 } satisfies WorkspaceInput & { draftID: string }
 
-const failFirstCreate = (_: unknown, attempt: number): MockAnswer | undefined =>
+const failFirstCreate = (_: Schema.JsonObject, attempt: number): MockAnswer | undefined =>
   attempt === 1 ? { status: 500, body: { message: "Session creation failed in the fixture" } } : undefined
 
 test.use({
@@ -92,12 +90,10 @@ test("a pending worktree session shows immediately, keeps its draft, and hands o
   page,
 }) => {
   const mock = await openWorktreeDraft(page, { ...pendingDraft, createdSessionTitle: "" })
-  const label = page.locator('[data-titlebar-tab-slot][data-active="true"] [data-titlebar-tab-title]')
-  await expect(label).toHaveText("Session")
+  const preparing = page.locator('[data-component="session-preparing"]')
   const pending = await submitPending(page, mock)
-  const spinner = tabLink(page, pending.sessionID).locator('[data-component="session-progress-indicator-v2"]')
-  await expect(spinner).toBeVisible()
-  await expect(label).toHaveText("Session")
+  await expect(preparing.getByRole("heading", { level: 1 })).toHaveText("Session")
+  await expect(pending.shimmer).toHaveAttribute("data-active", "true")
 
   await draftFollowUp(page)
   await expect(submit(page)).toBeDisabled()
@@ -107,17 +103,16 @@ test("a pending worktree session shows immediately, keeps its draft, and hands o
   await expect(editor(page)).toHaveText(followUp)
   expect(mock.worktreeRequests.map((request) => request.body)).toEqual([expect.objectContaining({ from: directory })])
 
-  await tabLink(page, otherID).click()
+  await openSidebarSession(page, "Other session")
   await expectPath(page, sessionHref(otherID))
   await expect(pending.shimmer).toBeHidden()
-  await expect(spinner).toBeVisible()
-  await tabLink(page, pending.sessionID).click()
+  await page.keyboard.press("ControlOrMeta+Alt+ArrowLeft")
   await expect(page).toHaveURL(pending.url)
   await expect(pending.message).toHaveAttribute("data-timeline-part-id", `${pending.messageID}:text:0`)
   await expect(pending.shimmer).toHaveAttribute("data-active", "true")
   await expect(editor(page)).toHaveText(followUp)
 
-  await tabLink(page, otherID).click()
+  await sidebarSessionRow(page, "Other session").click()
   await expectPath(page, sessionHref(otherID))
   await editor(page).fill("Keep focus in this other session")
   await expect(editor(page)).toBeFocused()
@@ -132,11 +127,13 @@ test("a pending worktree session shows immediately, keeps its draft, and hands o
   await expect(editor(page)).toHaveText("Keep focus in this other session")
   await expect(editor(page)).toBeFocused()
 
-  await tabLink(page, pending.sessionID).click()
+  const createdRow = sidebarSessionRow(page, "New session")
+  await expect(createdRow).toBeVisible()
+  await createdRow.click()
   await expect(pending.shimmer).toHaveCount(0)
   await expect(pending.message.locator('[data-slot="user-message-text"]')).toHaveText(text)
   await expect(editor(page)).toHaveText(followUp)
-  await expect(label).toHaveText("Session")
+  await expect(createdRow).toHaveAttribute("data-active", "true")
   await submit(page).click()
   await expect
     .poll(() => mock.prompts)
@@ -146,7 +143,8 @@ test("a pending worktree session shows immediately, keeps its draft, and hands o
     ])
 
   await mock.push([renamed(pending.sessionID)])
-  await expect(label).toHaveText("Generated session title")
+  await expect(sidebarSessionRow(page, "Generated session title")).toBeVisible()
+  await expect(sidebarSessionRow(page, "Generated session title")).toHaveAttribute("data-active", "true")
 })
 
 test("a pending worktree session keeps Session as its mobile title until the generated title arrives", async ({
@@ -179,7 +177,7 @@ test("the title and message stay stable through worktree creation", async ({ pag
 
   // Observe painted frames during the handoff, without using frame counts to wait for readiness.
   const observation = await page.evaluateHandle(() => {
-    const frames: { title: string | null; message: boolean; spinner: boolean; draft: string | null }[] = []
+    const frames: { title: string | null; message: boolean; draft: string | null }[] = []
     let frame = 0
 
     const visible = (element: Element | null) =>
@@ -191,11 +189,6 @@ test("the title and message stay stable through worktree creation", async ({ pag
       frames.push({
         title: visible(title) ? title!.textContent : null,
         message: visible(document.querySelector('[data-component="user-message"]')),
-        spinner: visible(
-          document.querySelector(
-            '[data-titlebar-tab-slot][data-active="true"] [data-component="session-progress-indicator-v2"]',
-          ),
-        ),
         draft: visible(editor) ? editor!.textContent : null,
       })
       frame = requestAnimationFrame(sample)
@@ -231,7 +224,6 @@ test("the title and message stay stable through worktree creation", async ({ pag
     frames.filter(
       (frame) =>
         !frame.message ||
-        !frame.spinner ||
         frame.draft !== followUp ||
         !["Session", "Created workspace session"].includes(frame.title ?? ""),
     ),
@@ -283,7 +275,7 @@ for (const row of [
     await expect(page.getByText("Failed to create worktree", { exact: true })).toBeVisible()
     await expect(page.getByRole("button", { name: "New worktree", exact: true })).toBeVisible()
     await expect(pending.message).toHaveCount(0)
-    await expect(tabLink(page, pending.sessionID)).toHaveCount(0)
+    await expect(sidebarSessionRow(page, "New session")).toHaveCount(0)
     expect(mock.creates).toEqual([])
   })
 }
@@ -320,19 +312,16 @@ test("restores the draft after closing and revisiting a pending session that fai
   const mock = await openWorktreeDraft(page, pendingDraft)
   const pending = await submitPending(page, mock)
   await draftFollowUp(page)
-  const tab = tabLink(page, pending.sessionID)
 
-  await page.locator("[data-titlebar-tab-slot]").filter({ has: tab }).locator('[data-slot="tab-close"] button').click()
+  await page.keyboard.press("ControlOrMeta+w")
 
   await expectPath(page, sessionHref(otherID))
   await expect(editor(page)).toBeEditable()
-  await expect(tab).toHaveCount(0)
   await expect(pending.shimmer).toHaveCount(0)
 
   await page.goBack()
 
   await expect(page).toHaveURL(pending.url)
-  await expect(tab).toBeVisible()
   await expect(pending.message.locator('[data-slot="user-message-text"]')).toHaveText(text)
   await expect(pending.message).toHaveAttribute("data-timeline-part-id", `${pending.messageID}:text:0`)
   await expect(pending.shimmer).toContainText("Creating worktree")
@@ -347,8 +336,7 @@ test("restores the draft after closing and revisiting a pending session that fai
   await expect(editor(page)).toHaveText(`${text}\n\n${followUp}`)
   await expect(submit(page)).toBeEnabled()
   await expect(page.getByRole("button", { name: "New worktree", exact: true })).toBeVisible()
-  await expect(page.locator(`[data-titlebar-tab-link][href="${draftHref(draftID)}"]`)).toHaveCount(1)
-  await expect(tab).toHaveCount(0)
+  await expect(page.locator('[data-component="new-session"]')).toBeVisible()
   await expect(pending.message).toHaveCount(0)
   expect(mock.calls).toEqual(["worktree"])
   expect(mock.creates).toEqual([])
@@ -396,7 +384,7 @@ test("executes a selected slash command after creating its worktree", async ({ p
         inboxID: "msg_workspace_review",
         item: { type: "user", payload: { text: expanded }, delivery: "steer" },
       },
-    } as OpenCodeEvent,
+    },
   ])
   await expect(pending.shimmer).toHaveCount(0)
   await expect(page.locator('[data-slot="user-message-text"]')).toHaveText(expanded)
@@ -482,7 +470,7 @@ for (const row of [
         type: "worktree.updated",
         data: { projectID: "proj_workspaceaccent" },
       },
-    ] as OpenCodeEvent[])
+    ])
     expect((await refreshed).ok()).toBe(true)
     await expect(page).toHaveURL(url)
     await expect(view.editor).toHaveText("Inspect this fixture workspace.")
@@ -495,7 +483,7 @@ for (const row of [
         durable: { aggregateID: "ses_workspace_accent", seq: 1, version: 1 },
         data: { sessionID: "ses_workspace_accent" },
       },
-    ] as OpenCodeEvent[])
+    ])
     await view.editor.fill("")
     const stop = composer.getByRole("button", { name: "Stop", exact: true })
     await expect(stop).toBeEnabled()
@@ -503,7 +491,7 @@ for (const row of [
   })
 }
 
-function renamed(sessionID: string) {
+function renamed(sessionID: string): OpenCodeEvent {
   return {
     id: "evt_generated_title",
     type: "session.renamed",
@@ -511,7 +499,7 @@ function renamed(sessionID: string) {
     location: { directory: workspace },
     durable: { aggregateID: sessionID, seq: 1, version: 1 },
     data: { sessionID, title: "Generated session title" },
-  } as OpenCodeEvent
+  }
 }
 
 async function draftFollowUp(page: Page) {

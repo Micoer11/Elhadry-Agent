@@ -1,10 +1,11 @@
-import { createEffect, createMemo, createResource, Match, Show, Switch, untrack } from "solid-js"
+import { createEffect, createMemo, createResource, Match, onCleanup, onMount, Show, Switch, untrack } from "solid-js"
 import { createStore, unwrap } from "solid-js/store"
 import { Dynamic, Portal } from "solid-js/web"
 import { useLocation, useNavigate } from "@solidjs/router"
 import { IconButton } from "@elhadry/ui/icon-button"
 import { Icon } from "@elhadry/ui/icon"
 import { Keybind } from "@elhadry/ui/keybind"
+import { Logo, Mark } from "@elhadry/ui/logo"
 import { Tooltip } from "@elhadry/ui/tooltip"
 
 import { LayoutRoute, useLayout } from "@/shell/state/layout"
@@ -42,10 +43,6 @@ const titlebarHeight = 36
 
 const windowsTitlebarHeight = 44 // Includes the content inset; matches the native Windows overlay.
 
-const minTitlebarZoom = 0.25
-
-const windowsControlsBaseWidth = 138 // 3 native Windows caption buttons at 46px each.
-
 // Native controls: 14px left inset, two 20px button pitches, and a 14px button.
 const macTrafficLightsBaseWidth = 68
 
@@ -58,6 +55,8 @@ const mobileTopClearance = "max(8px, min(16px, env(safe-area-inset-top, 0px) * 1
 export function Titlebar(props: {
   verticalTabs?: { mount?: HTMLElement }
   sidebarOpen?: boolean
+  /** Hides the sidebar toggle while settings owns the window, since the sidebar folds automatically there. */
+  sidebarToggleHidden?: boolean
   onToggleSidebar?: () => void
 }) {
   const platform = usePlatform()
@@ -77,17 +76,14 @@ export function Titlebar(props: {
   const macTrafficLights = createMemo(() => mac() && !platform.windowFullscreen?.())
   const macVerticalTabs = createMemo(() => mac() && !!props.verticalTabs)
   const zoom = () => platform.webviewZoom?.() ?? 1
-  const titlebarZoom = () => (windows() ? Math.max(zoom(), minTitlebarZoom) : zoom())
 
   const minHeight = () => {
-    if (mac()) return `${titlebarHeight / zoom()}px`
+    if (windows()) return `${windowsTitlebarHeight}px`
 
-    if (windows()) return `env(titlebar-area-height, ${windowsTitlebarHeight / Math.min(titlebarZoom(), 1)}px)`
+    if (mac()) return `${titlebarHeight / zoom()}px`
 
     return undefined
   }
-
-  const windowsControlsWidth = () => `${windowsControlsBaseWidth / Math.max(titlebarZoom(), 1)}px`
 
   const [history, setHistory] = createStore<{
     stack: HistoryLocation[]
@@ -158,8 +154,9 @@ export function Titlebar(props: {
         "order-last": bottom(),
       }}
       style={{
-        height:
-          platform.platform === "web"
+        height: windows()
+          ? `${windowsTitlebarHeight}px`
+          : platform.platform === "web"
             ? bottom()
               ? "calc(28px + max(8px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))))"
               : mobileTop()
@@ -175,10 +172,6 @@ export function Titlebar(props: {
         "min-height": minHeight(),
         // Keep native macOS traffic lights clear even when the desktop window is narrow.
         "padding-left": macTrafficLights() ? `${macTrafficLightsBaseWidth / zoom()}px` : 0,
-        width: windows() ? `env(titlebar-area-width, calc(100vw - ${windowsControlsWidth()}))` : undefined,
-        "max-width": windows() ? `env(titlebar-area-width, calc(100vw - ${windowsControlsWidth()}))` : undefined,
-        // Native Windows caption controls remain on the physical right in both writing directions.
-        "margin-right": windows() ? "auto" : undefined,
       }}
       data-tauri-drag-region
     >
@@ -250,7 +243,7 @@ export function Titlebar(props: {
             })
 
             const matchRoute = (route: LayoutRoute) => {
-              if (route.type === "home") return
+              if (route.type === "root") return
 
               if (route.type === "draft") {
                 return tabsStore.find((item) => item.type === "draft" && item.draftID === route.draftID)
@@ -379,19 +372,23 @@ export function Titlebar(props: {
                 case "schedules":
                 case "connections":
                 case "connect":
-                case "home": {
+                case "root": {
                   const selection = layout.home.selection()
 
                   const conn =
                     global.servers.list().find((item) => ServerConnection.key(item) === selection.server) ??
                     global.servers.list()[0]
 
-                  const projects = conn ? global.ensureServerCtx(conn).projects : undefined
+                  const ctx = conn ? global.ensureServerCtx(conn) : undefined
+                  const projects = ctx?.projects.list() ?? []
+                  const synced = ctx?.sync.data.project ?? []
 
                   const project =
-                    projects?.list().find((item) => item.worktree === selection.directory) ??
-                    projects?.list().find((item) => item.worktree === projects.last()) ??
-                    projects?.list()[0]
+                    projects.find((item) => item.worktree === selection.directory) ??
+                    projects.find((item) => item.worktree === ctx?.projects.last()) ??
+                    projects[0] ??
+                    synced.find((item) => item.worktree === selection.directory) ??
+                    synced[0]
 
                   if (conn && project) {
                     void tabs.newDraft({ server: ServerConnection.key(conn), directory: project.worktree }, "")
@@ -401,72 +398,6 @@ export function Titlebar(props: {
                 }
               }
             }
-
-            const toggleHome = () => tabs.toggleHome({ home: layout.route().type === "home", current: currentTab() })
-
-            const homeButton = (vertical = false) => (
-              <Show
-                when={vertical}
-                fallback={
-                  <Tooltip
-                    placement="bottom"
-                    value={
-                      <>
-                        {language.t("home.title")}
-                        <Keybind keys={command.keybindParts("home.toggle")} variant="neutral" />
-                      </>
-                    }
-                    class="shrink-0"
-                  >
-                    <IconButton
-                      type="button"
-                      variant="ghost-muted"
-                      size="large"
-                      class="!w-9 shrink-0"
-                      icon={<Icon name="grid-plus" />}
-                      state={layout.route().type === "home" ? "pressed" : undefined}
-                      onClick={toggleHome}
-                      aria-label={language.t("home.title")}
-                      aria-pressed={layout.route().type === "home"}
-                    />
-                  </Tooltip>
-                }
-              >
-                <button
-                  type="button"
-                  data-titlebar-tab-action
-                  data-action="vertical-tabs-home"
-                  data-state={layout.route().type === "home" ? "pressed" : undefined}
-                  class="group mb-1 flex h-7 w-full shrink-0 items-center gap-1.5 rounded-[6px] ps-1.5 pe-2 text-[13px] leading-4 text-v2-text-text-faint hover:text-v2-text-text-base data-[state=pressed]:text-v2-text-text-base"
-                  onClick={toggleHome}
-                  aria-label={language.t("home.title")}
-                  aria-pressed={layout.route().type === "home"}
-                >
-                  <Icon name="grid-plus" class="shrink-0" />
-                  <span class="min-w-0 truncate">{language.t("home.title")}</span>
-                  <span
-                    class="ms-auto hidden min-w-0 truncate text-v2-text-text-faint group-hover:block group-focus-visible:block"
-                    aria-hidden="true"
-                  >
-                    <bdi dir="ltr">{command.keybind("home.toggle")}</bdi>
-                  </span>
-                </button>
-              </Show>
-            )
-
-            command.register("titlebar-home", () => [
-              {
-                id: "home.toggle",
-                title: language.t("home.title"),
-                category: language.t("command.category.view"),
-                keybind: windows() ? "alt+home" : "mod+b",
-                hidden: true,
-                onSelect: () => {
-                  if (layout.route().type !== "home") layout.home.searchFocus.request()
-                  toggleHome()
-                },
-              },
-            ])
 
             command.register("tabs", () => {
               const current = currentTab()
@@ -515,7 +446,7 @@ export function Titlebar(props: {
             const currentTitle = () => {
               const tab = currentTab()
 
-              if (!tab) return language.t("home.title")
+              if (!tab) return language.t("command.session.new")
 
               if (tab.type === "draft") return language.t("session.tab.session")
               const value = session()
@@ -532,6 +463,83 @@ export function Titlebar(props: {
               setMobileTabs("open", false)
             })
 
+            const sidebarToggleLabel = () =>
+              language.t(props.sidebarOpen ? "sidebar.toggle.collapse" : "sidebar.toggle.expand")
+
+            const sidebarToggle = (
+              <Tooltip placement="bottom" value={sidebarToggleLabel()} class="shrink-0 [app-region:no-drag]">
+                <IconButton
+                  type="button"
+                  variant="ghost-muted"
+                  size="large"
+                  class="!size-10 shrink-0 !text-v2-text-text-contrast hover:!text-white"
+                  icon={<Icon name="sidebar-right" size="large" />}
+                  state={props.sidebarOpen ? "pressed" : undefined}
+                  onClick={props.onToggleSidebar}
+                  aria-label={sidebarToggleLabel()}
+                  aria-pressed={!!props.sidebarOpen}
+                />
+              </Tooltip>
+            )
+
+            const verticalSidebar = (
+              <Show when={props.verticalTabs?.mount} keyed>
+                {(mount) => (
+                  <Portal mount={mount} ref={(element) => (element.className = "flex size-full min-h-0 flex-col")}>
+                    <Show when={macVerticalTabs()}>
+                      <div
+                        class="mb-4 min-h-7 w-full shrink-0"
+                        style={{ height: `${macTrafficLightsTopClearance / zoom()}px` }}
+                        data-tauri-drag-region
+                      />
+                    </Show>
+                    <ShellSidebar
+                      onNewSession={openNewTab}
+                      collapsed={!props.sidebarOpen}
+                      showBrand={!windows()}
+                      onExpandSidebar={props.onToggleSidebar}
+                      footer={
+                        <Show when={titlebarItems.ids().length > 0}>
+                          <div data-slot="vertical-tabs-footer" class="flex w-full flex-col">
+                            <TitlebarItems items={titlebarItems} vertical />
+                          </div>
+                        </Show>
+                      }
+                    />
+                  </Portal>
+                )}
+              </Show>
+            )
+
+            if (windows() && props.verticalTabs) {
+              return (
+                <>
+                  <div
+                    data-slot="windows-titlebar"
+                    class="flex h-full w-full min-w-0 flex-row items-center [app-region:drag]"
+                  >
+                    <div
+                      class="flex h-full shrink-0 items-center gap-2 transition-[width] duration-200 ease-out"
+                      classList={{ "ps-2": !!props.sidebarOpen, "justify-center": !props.sidebarOpen }}
+                      style={{ width: props.sidebarOpen ? "268px" : "56px" }}
+                    >
+                      <Show when={!props.sidebarToggleHidden}>{sidebarToggle}</Show>
+                      <Show when={props.sidebarOpen}>
+                        {/* Brand stays right beside the sidebar toggle; the inner LTR lockup keeps Mark before the wordmark. */}
+                        <div class="flex min-w-0 shrink-0 items-center gap-2 overflow-hidden" dir="ltr">
+                          <Mark class="size-5 shrink-0" />
+                          <Logo class="h-[18px] w-[132px] shrink-0 text-white" />
+                        </div>
+                      </Show>
+                    </div>
+                    <div class="h-full min-w-0 flex-1" data-tauri-drag-region />
+                    <WindowControls platform={platform} />
+                  </div>
+                  {verticalSidebar}
+                </>
+              )
+            }
+
             return (
               <div
                 class="h-full flex-1 overflow-hidden flex flex-row items-center gap-1.5 px-2 md:pe-3"
@@ -539,37 +547,17 @@ export function Titlebar(props: {
                   "pt-[max(0px,calc(8px-env(safe-area-inset-top,0px)))]": !bottom() && !windows() && !mobileTop(),
                   "pb-[max(0px,calc(8px-var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))))]": bottom(),
                   "pl-4": macTrafficLights(),
-                  // Center the 20px app icon over the sidebar's 16px icon column.
-                  "ps-3.5": windows(),
                 }}
               >
-                <Show when={!mobile() && (!props.verticalTabs || windows())}>
+                <Show when={!windows() && !mobile() && !props.verticalTabs}>
                   <ChannelIndicator horizontal />
                 </Show>
-                <Show when={windows() || linux()}>
+                <Show when={linux()}>
                   <WindowsAppMenu command={command} platform={platform} />
                 </Show>
-                <Show when={!mobile() && props.verticalTabs}>
-                  <Tooltip
-                    placement="bottom"
-                    value={language.t(props.sidebarOpen ? "sidebar.toggle.collapse" : "sidebar.toggle.expand")}
-                    class="shrink-0"
-                  >
-                    <IconButton
-                      type="button"
-                      variant="ghost-muted"
-                      size="large"
-                      class="!w-9 shrink-0"
-                      icon={<Icon name="sidebar-right" />}
-                      state={props.sidebarOpen ? "pressed" : undefined}
-                      onClick={props.onToggleSidebar}
-                      aria-label={language.t(props.sidebarOpen ? "sidebar.toggle.collapse" : "sidebar.toggle.expand")}
-                      aria-pressed={!!props.sidebarOpen}
-                    />
-                  </Tooltip>
+                <Show when={!windows() && !mobile() && props.verticalTabs && !props.sidebarToggleHidden}>
+                  {sidebarToggle}
                 </Show>
-                <Show when={!mobile() && !props.verticalTabs}>{homeButton()}</Show>
-
                 <Show
                   when={!mobile()}
                   fallback={
@@ -587,7 +575,7 @@ export function Titlebar(props: {
                         class="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 text-[13px] leading-4 text-v2-text-text-base focus-visible:outline-none [app-region:no-drag]"
                         aria-label={language.t("titlebar.tabs")}
                       >
-                        <Show when={currentTab()} fallback={<Icon name="grid-plus" class="shrink-0" />}>
+                        <Show when={currentTab()} fallback={<Icon name="edit" class="shrink-0" />}>
                           {(tab) => (
                             <span
                               data-slot="project-avatar-slot"
@@ -663,20 +651,6 @@ export function Titlebar(props: {
                             {language.t("command.session.new")}
                           </button>
                           <div class="flex shrink-0 flex-col gap-1 border-t border-v2-border-border-muted pt-2">
-                            <button
-                              type="button"
-                              data-action="mobile-tabs-home"
-                              data-state={layout.route().type === "home" ? "pressed" : undefined}
-                              aria-current={layout.route().type === "home" ? "page" : undefined}
-                              class="flex h-7 w-full items-center gap-2 rounded-[6px] px-2 text-[13px] leading-4 text-v2-text-text-faint data-[state=pressed]:text-v2-text-text-base focus-visible:outline-none"
-                              onClick={() => {
-                                if (layout.route().type !== "home") toggleHome()
-                                setMobileTabs("open", false)
-                              }}
-                            >
-                              <Icon name="grid-plus" />
-                              {language.t("home.title")}
-                            </button>
                             <div class="flex items-center gap-1">
                               <button
                                 type="button"
@@ -724,34 +698,7 @@ export function Titlebar(props: {
                       </>
                     }
                   >
-                    {(vertical) => (
-                      <Show when={vertical().mount} keyed>
-                        {(mount) => (
-                          <Portal
-                            mount={mount}
-                            ref={(element) => (element.className = "flex size-full min-h-0 flex-col")}
-                          >
-                            <Show when={macVerticalTabs()}>
-                              <div
-                                class="mb-4 min-h-7 w-full shrink-0"
-                                style={{ height: `${macTrafficLightsTopClearance / zoom()}px` }}
-                                data-tauri-drag-region
-                              />
-                            </Show>
-                            <ShellSidebar
-                              onNewSession={openNewTab}
-                              footer={
-                                <Show when={titlebarItems.ids().length > 0}>
-                                  <div data-slot="vertical-tabs-footer" class="flex w-full flex-col">
-                                    <TitlebarItems items={titlebarItems} vertical />
-                                  </div>
-                                </Show>
-                              }
-                            />
-                          </Portal>
-                        )}
-                      </Show>
-                    )}
+                    {verticalSidebar}
                   </Show>
                 </Show>
                 <Show when={!mobile()}>
@@ -763,12 +710,95 @@ export function Titlebar(props: {
                     <TitlebarRightMount />
                   </div>
                 </Show>
+                <Show when={windows()}>
+                  <WindowControls platform={platform} />
+                </Show>
               </div>
             )
           }}
         </Match>
       </Switch>
     </header>
+  )
+}
+
+function WindowControls(props: { platform: ReturnType<typeof usePlatform> }) {
+  const language = useLanguage()
+  const [state, setState] = createStore({ maximized: false })
+
+  const refresh = () => {
+    const maximized = window.outerWidth >= screen.availWidth - 1 && window.outerHeight >= screen.availHeight - 1
+    setState("maximized", maximized)
+  }
+
+  onMount(() => {
+    refresh()
+    onCleanup(makeEventListener(window, "resize", refresh))
+  })
+
+  const run = (action: "window.minimize" | "window.toggleMaximize" | "window.close") => {
+    void props.platform.runDesktopMenuAction?.(action)
+  }
+
+  const buttonClass =
+    "flex h-full w-[46px] shrink-0 items-center justify-center text-v2-text-text-base transition-colors focus-visible:outline-none focus-visible:bg-[#ffffff14] [app-region:no-drag]"
+
+  return (
+    <div data-component="window-controls" class="flex h-full shrink-0 items-stretch [app-region:no-drag]">
+      <Tooltip placement="bottom" value={language.t("titlebar.window.minimize")} class="h-full shrink-0">
+        <button
+          type="button"
+          data-action="window-minimize"
+          class={`${buttonClass} hover:bg-[#ffffff14]`}
+          aria-label={language.t("titlebar.window.minimize")}
+          onClick={() => run("window.minimize")}
+        >
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M0 5H10" stroke="currentColor" stroke-width="1" />
+          </svg>
+        </button>
+      </Tooltip>
+      <Tooltip
+        placement="bottom"
+        value={language.t(state.maximized ? "titlebar.window.restore" : "titlebar.window.maximize")}
+        class="h-full shrink-0"
+      >
+        <button
+          type="button"
+          data-action="window-toggle-maximize"
+          class={`${buttonClass} hover:bg-[#ffffff14]`}
+          aria-label={language.t(state.maximized ? "titlebar.window.restore" : "titlebar.window.maximize")}
+          onClick={() => run("window.toggleMaximize")}
+        >
+          <Show
+            when={state.maximized}
+            fallback={
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                <rect x="0.5" y="0.5" width="9" height="9" stroke="currentColor" stroke-width="1" fill="none" />
+              </svg>
+            }
+          >
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <rect x="0.5" y="2.5" width="7" height="7" stroke="currentColor" stroke-width="1" fill="none" />
+              <path d="M2.5 2.5V0.5H9.5V7.5H7.5" stroke="currentColor" stroke-width="1" fill="none" />
+            </svg>
+          </Show>
+        </button>
+      </Tooltip>
+      <Tooltip placement="bottom" value={language.t("titlebar.window.close")} class="h-full shrink-0">
+        <button
+          type="button"
+          data-action="window-close"
+          class={`${buttonClass} hover:bg-[#e81123] hover:text-white focus-visible:bg-[#e81123] focus-visible:text-white`}
+          aria-label={language.t("titlebar.window.close")}
+          onClick={() => run("window.close")}
+        >
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M0.5 0.5L9.5 9.5M9.5 0.5L0.5 9.5" stroke="currentColor" stroke-width="1.1" />
+          </svg>
+        </button>
+      </Tooltip>
+    </div>
   )
 }
 

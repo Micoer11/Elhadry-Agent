@@ -1,22 +1,21 @@
 import { describe, expect, test } from "bun:test"
 import type { SessionInfo } from "@elhadry/client/promise"
-import { closeHomeProject, errorMessage, projectForSession, toggleHomeProjectSelection } from "./helpers"
-import { ServerConnection } from "@/runtime/server/registry"
+import { errorMessage, projectForSession } from "./helpers"
 
-const serverKey = ServerConnection.Key.make
+const session = (input: Partial<SessionInfo> & Pick<SessionInfo, "id"> & { directory: string }): SessionInfo => {
+  const { directory, ...rest } = input
 
-const session = (input: Partial<SessionInfo> & Pick<SessionInfo, "id"> & { directory: string }) =>
-  ({
+  return {
     projectID: "project",
     title: "",
     cost: 0,
     tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
     parentID: undefined,
     time: { created: 0, updated: 0, archived: undefined },
-    ...input,
-    location: { directory: input.directory },
-    directory: undefined,
-  }) as SessionInfo
+    ...rest,
+    location: { directory },
+  }
+}
 
 type Project = {
   id: string
@@ -43,51 +42,6 @@ describe("layout workspace helpers", () => {
     expect(
       projectForSession(session({ id: "feature", directory: "/workspaces/feature/packages/app" }), [project]),
     ).toBe(project)
-  })
-
-  test("scopes home project selection by server", () => {
-    expect(
-      toggleHomeProjectSelection(undefined, serverKey("https://debian.example"), "/home/luke/repos/amazon"),
-    ).toEqual({
-      server: serverKey("https://debian.example"),
-      directory: "/home/luke/repos/amazon",
-    })
-    expect(
-      toggleHomeProjectSelection(
-        { server: serverKey("https://windows.example"), directory: "/home/luke/repos/amazon" },
-        serverKey("https://debian.example"),
-        "/home/luke/repos/amazon",
-      ),
-    ).toEqual({ server: serverKey("https://debian.example"), directory: "/home/luke/repos/amazon" })
-    expect(
-      toggleHomeProjectSelection(
-        { server: serverKey("https://debian.example"), directory: "/home/luke/repos/amazon" },
-        serverKey("https://debian.example"),
-        "/home/luke/repos/amazon",
-      ),
-    ).toEqual({ server: serverKey("https://debian.example") })
-  })
-
-  test("closes a home project through its server context", () => {
-    const closed: string[] = []
-
-    expect(
-      closeHomeProject(
-        { server: serverKey("https://windows.example"), directory: "/shared" },
-        serverKey("https://debian.example"),
-        { close: (directory) => closed.push(directory) },
-        "/shared",
-      ),
-    ).toEqual({ server: serverKey("https://windows.example"), directory: "/shared" })
-    expect(closed).toEqual(["/shared"])
-    expect(
-      closeHomeProject(
-        { server: serverKey("https://debian.example"), directory: "/shared" },
-        serverKey("https://debian.example"),
-        { close: (directory) => closed.push(directory) },
-        "/shared",
-      ),
-    ).toEqual({ server: serverKey("https://debian.example") })
   })
 
   test("extracts api error message and fallback", () => {

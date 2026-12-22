@@ -5,6 +5,9 @@ import { createMemo, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 
+const submenuItemClass =
+  "h-7 gap-2 rounded-[10px] px-2.5 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-base [font-family:var(--v2-font-family-sans)] data-[highlighted]:!bg-[var(--menu-hover)]"
+
 export function WorkspaceSubmenu(props: {
   directories: string[]
   selected?: string
@@ -40,18 +43,20 @@ export function WorkspaceSubmenu(props: {
       }}
     >
       <Menu.SubTrigger
+        class={submenuItemClass}
         onClick={focusSearch}
         onKeyDown={(event) => {
           if (["ArrowRight", "ArrowLeft", "Enter", " "].includes(event.key)) focusSearch()
         }}
       >
-        <Icon name="outline-worktree" />
-        <span class="min-w-0 flex-1 truncate">{language.t("session.new.workspace.existingLabel")}</span>
+        <Icon name="outline-worktree" size="small" />
+        <span class="min-w-0 flex-1 truncate leading-5">{language.t("session.new.workspace.existingLabel")}</span>
       </Menu.SubTrigger>
       <Menu.Portal>
         <Menu.SubContent
           data-slot="workspace-submenu"
-          class="max-h-[min(320px,calc(100dvh-48px))] w-[200px] overflow-hidden"
+          data-menu-glass
+          class="max-h-[min(320px,calc(100dvh-48px))] w-[200px] overflow-hidden rounded-[22px] p-1 focus:outline-none"
           // Kobalte autofocuses a submenu's content or first item a tick after it opens. Send that focus back to the
           // search field until the user moves the pointer into the submenu or arrows out of the field.
           onFocusIn={(event) => {
@@ -89,9 +94,13 @@ export function WorkspaceSubmenu(props: {
           <div ref={list} data-slot="workspace-submenu-list" class="min-h-0 overflow-y-auto overscroll-contain">
             <For each={directories()}>
               {(directory) => (
-                <Menu.Item disabled={props.disabled} onSelect={() => props.onSelect(directory)}>
-                  <Icon name="outline-worktree" />
-                  <span class="min-w-0 flex-1 truncate">{getFilename(directory)}</span>
+                <Menu.Item
+                  class={submenuItemClass}
+                  disabled={props.disabled}
+                  onSelect={() => props.onSelect(directory)}
+                >
+                  <Icon name="outline-worktree" size="small" />
+                  <span class="min-w-0 flex-1 truncate leading-5">{getFilename(directory)}</span>
                   <Show when={props.selected === directory}>
                     <Icon name="check" size="small" class="shrink-0" />
                   </Show>
@@ -105,9 +114,9 @@ export function WorkspaceSubmenu(props: {
             </Show>
           </div>
           <Show when={props.onViewAll}>
-            <Menu.Separator class="h-[0.5px] shrink-0" />
-            <Menu.Item onSelect={() => props.onViewAll?.()}>
-              <span class="min-w-0 flex-1 truncate">{language.t("common.viewAll")}</span>
+            <Menu.Separator class="mx-1 my-1 h-[0.5px] shrink-0" />
+            <Menu.Item class={submenuItemClass} onSelect={() => props.onViewAll?.()}>
+              <span class="min-w-0 flex-1 truncate leading-5">{language.t("common.viewAll")}</span>
             </Menu.Item>
           </Show>
         </Menu.SubContent>

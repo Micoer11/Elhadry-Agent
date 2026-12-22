@@ -3,6 +3,7 @@ import { Tabs } from "@elhadry/ui/tabs"
 import type { ChangeKind } from "../review/contract"
 import { createKeyed, useExtension, type MountedSession, type SessionScreen } from "../sdk"
 import { current, useShared } from "./context"
+import { FileCreateSurface } from "./create-menu"
 import FileTree from "./tree"
 
 /** The file tree beside the side panel: the session's changed files, or every workspace file. */
@@ -63,16 +64,17 @@ export default function FileSidebar(props: { session: MountedSession; screen: Se
   )
 
   return (
-    <Tabs
-      variant="surface"
-      value={tab()}
-      onChange={(value) => {
-        if (value !== "changes" && value !== "all") return
-        shared.tree.setTab(value)
-      }}
-      class="h-full"
-      data-scope="filetree"
-    >
+    <FileCreateSurface session={props.session} screen={props.screen}>
+      <Tabs
+        variant="surface"
+        value={tab()}
+        onChange={(value) => {
+          if (value !== "changes" && value !== "all") return
+          shared.tree.setTab(value)
+        }}
+        class="h-full"
+        data-scope="filetree"
+      >
       <Tabs.List>
         <Show when={changes()}>
           <Tabs.Trigger value="changes" class="flex-1" classes={{ button: "w-full" }}>
@@ -137,6 +139,7 @@ export default function FileSidebar(props: { session: MountedSession; screen: Se
           </Switch>
         </Tabs.Content>
       </Show>
-    </Tabs>
+      </Tabs>
+    </FileCreateSurface>
   )
 }

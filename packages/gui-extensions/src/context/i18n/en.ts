@@ -8,6 +8,7 @@ export default {
   "usage.toggle": "Toggle session context",
   "systemPrompt.title": "System Prompt",
   "rawMessages.title": "Raw messages",
+  "rawMessages.empty": "No messages yet",
   "export.session": "Export session",
   "stats.session": "Session",
   "stats.messages": "Messages",

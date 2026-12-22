@@ -1,9 +1,8 @@
+import { Option, Schema } from "effect"
 import type { SessionInfo } from "@elhadry/client/promise"
 import { displayName } from "@elhadry/ui/project-avatar"
 import { pathKey } from "@/workspaces/path-key"
 import { isProjectDirectory } from "@/workspaces/paths"
-import type { ServerConnection } from "@/runtime/server/registry"
-import type { HomeProjectSelection } from "@/shell/state/layout"
 
 export function compareSessionTime(a: SessionInfo, b: SessionInfo) {
   const updated = (b.time.updated ?? b.time.created) - (a.time.updated ?? a.time.created)
@@ -23,29 +22,6 @@ function withProjectAppearance<T extends ProjectAppearance>(metadata: T, appeara
   if (!appearance || appearance === metadata) return metadata
 
   return { ...metadata, name: displayName(appearance), icon: appearance.icon }
-}
-
-export function toggleHomeProjectSelection(
-  current: HomeProjectSelection | undefined,
-  server: ServerConnection.Key,
-  directory: string,
-): HomeProjectSelection {
-  if (current?.server === server && current.directory === directory) return { server }
-
-  return { server, directory }
-}
-
-export function closeHomeProject(
-  selected: HomeProjectSelection | undefined,
-  server: ServerConnection.Key,
-  projects: { close: (directory: string) => void },
-  directory: string,
-) {
-  projects.close(directory)
-
-  if (selected?.server === server && selected.directory === directory) return { server }
-
-  return selected
 }
 
 export function homeProjectDirectories(result: string | string[] | null) {
@@ -131,12 +107,14 @@ export function resolveSessionDetailsProject<
   return withProjectAppearance(metadata, resolveProjectForSession(session, opened, stored))
 }
 
-export const errorMessage = (err: unknown, fallback: string) => {
-  if (err && typeof err === "object" && "data" in err) {
-    const data = (err as { data?: { message?: string } }).data
+const decodeErrorData = Schema.decodeUnknownOption(
+  Schema.Struct({ data: Schema.Struct({ message: Schema.String }) }),
+)
 
-    if (data?.message) return data.message
-  }
+export const errorMessage = <Input>(err: Input, fallback: string) => {
+  const decoded = decodeErrorData(err)
+
+  if (Option.isSome(decoded) && decoded.value.data.message) return decoded.value.data.message
 
   if (err instanceof Error) return err.message
 

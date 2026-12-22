@@ -1,21 +1,152 @@
 // Curated from NousResearch/hermes-agent optional-mcps manifests (Nous-approved MCP servers) and
 // official vendor-hosted remote MCP servers verified against their documentation.
-// Each entry is a remote HTTP MCP: https://github.com/NousResearch/hermes-agent/tree/main/optional-mcps
+// Remote entries are HTTP MCP servers: https://github.com/NousResearch/hermes-agent/tree/main/optional-mcps
+// Local entries are stdio MCP servers this machine runs itself; the preinstalled ones are added and
+// enabled on first use so the agent can reach local apps, the desktop, and websites without setup.
 export type McpCatalogEntry = {
   readonly id: string
   readonly name: string
   readonly description: string
-  readonly url: string
+  /** Remote HTTP endpoint. Absent for local stdio servers. */
+  readonly url?: string
   /** Vendor site host used for the logo. */
-  readonly host: string
+  readonly host?: string
+  /** Bundled official logo for local servers, resolved from the app's public assets. */
+  readonly logo?: string
   readonly auth: "oauth" | "none"
   readonly source: string
   readonly color: string
+  /** Local stdio command, including its arguments. Absent for remote servers. */
+  readonly command?: ReadonlyArray<string>
+  /** Working directory for a local command. Relative paths resolve from the workspace directory. */
+  readonly cwd?: string
+  /** Environment variables set for a local command. */
+  readonly environment?: Readonly<Record<string, string>>
+  /** Added and enabled automatically the first time connections load; the user can still remove it. */
+  readonly preinstalled?: boolean
 }
 
-export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
+const LOCAL_ENTRIES: ReadonlyArray<McpCatalogEntry> = [
+  {
+    "id": "windows-mcp",
+    "name": "Windows-MCP",
+    "description":
+      "Full control of Windows apps and the desktop. Reads the UI Automation accessibility tree as text first, and uses screenshots only for custom, canvas, game, or video interfaces, so it works with text-only or vision models.",
+    "preinstalled": true,
+    "command": ["C:\\Users\\DELL\\.elhadry\\mcp\\windows-mcp\\Scripts\\windows-mcp.exe", "serve"],
+    "environment": { "ANONYMIZED_TELEMETRY": "false" },
+    "auth": "none",
+    "source": "https://github.com/CursorTouch/Windows-MCP",
+    "logo": "/assets/connections/windows-mcp.svg",
+    "color": "#0078D4"
+  },
+  {
+    "id": "chrome-devtools",
+    "name": "Chrome",
+    "description":
+      "Control your installed Chrome browser through DevTools: open Gmail and Google sites with your signed-in profile, click, type, inspect pages, read console and network activity, and check performance.",
+    "preinstalled": true,
+    "command": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\DELL\\AppData\\Roaming\\npm\\node_modules\\chrome-devtools-mcp\\out\\Default\\gen\\src\\bin\\chrome-devtools-mcp.js",
+      "--auto-connect",
+      "--no-usage-statistics",
+      "--no-performance-crux"
+    ],
+    "auth": "none",
+    "source": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+    "logo": "/assets/connections/chrome.svg",
+    "color": "#4285F4"
+  },
+  {
+    "id": "blender",
+    "name": "Blender",
+    "description":
+      "Create and edit 3D scenes in Blender through its MCP add-on: build models, run Blender Python, and render. Requires Blender with the MCP add-on running.",
+    "preinstalled": true,
+    "command": ["C:\\Users\\DELL\\.local\\bin\\blender-mcp.exe"],
+    "auth": "none",
+    "source": "https://github.com/ahujasid/blender-mcp",
+    "host": "blender.org",
+    "logo": "/assets/connections/blender.svg",
+    "color": "#E87D0D"
+  },
+  {
+    "id": "playwright",
+    "name": "Playwright",
+    "description":
+      "Automate local apps and websites in your installed Chrome with a persistent profile: navigate, click, fill forms, read the accessibility tree, and test localhost pages.",
+    "preinstalled": true,
+    "command": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\DELL\\AppData\\Roaming\\npm\\node_modules\\@playwright\\mcp\\cli.js",
+      "--browser",
+      "chrome",
+      "--user-data-dir",
+      "C:\\Users\\DELL\\.elhadry\\browser-profiles\\playwright"
+    ],
+    "auth": "none",
+    "source": "https://github.com/microsoft/playwright-mcp",
+    "host": "playwright.dev",
+    "logo": "/assets/connections/playwright.svg",
+    "color": "#2EAD33"
+  }
+]
+
+// The rest of the catalog is ordered by popularity instead of by name: the services people reach for
+// first come first, and the long tail keeps its alphabetical order after them.
+const POPULAR_IDS: ReadonlyArray<string> = [
+  "higgsfield",
+  "hugging_face",
+  "gamma",
+  "cloudflare",
+  "github",
+  "supabase",
+  "vercel",
+  "context7",
+  "notion",
+  "slack",
+  "linear",
+  "sentry",
+  "stripe",
+  "figma",
+  "posthog",
+  "neon",
+  "atlassian",
+  "asana",
+  "canva",
+  "dropbox",
+  "exa",
+  "firecrawl",
+  "elevenlabs",
+  "deepwiki",
+  "miro",
+  "monday",
+  "railway",
+  "render",
+  "netlify",
+  "resend",
+  "prisma-postgres",
+  "datadog",
+  "grafana",
+  "mongodb",
+  "clickhouse",
+  "aws-knowledge",
+  "microsoft-learn",
+  "wolfram",
+  "semgrep",
+  "stackoverflow",
+  "paypal",
+  "wordpress-com",
+  "xero",
+  "zendesk",
+  "todoist"
+]
+
+const REMOTE_ENTRIES: ReadonlyArray<McpCatalogEntry> = [
   {
     "id": "adp",
+    "logo": "/assets/connections/adp.png",
     "name": "ADP",
     "description": "Payroll, HR, and workforce data from your ADP account.",
     "url": "https://mcp.adp.com/mcp",
@@ -26,6 +157,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "airbyte",
+    "logo": "/assets/connections/airbyte.png",
     "name": "Airbyte",
     "description": "Data pipelines, connections, and sync status from Airbyte Cloud.",
     "url": "https://mcp.airbyte.com/mcp",
@@ -36,6 +168,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "airtable",
+    "logo": "/assets/connections/airtable.png",
     "name": "Airtable",
     "description": "Bases, tables, and records from your Airtable workspace.",
     "url": "https://mcp.airtable.com/mcp",
@@ -46,6 +179,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "algolia",
+    "logo": "/assets/connections/algolia.png",
     "name": "Algolia",
     "description": "Algolia search: indices, analytics, and settings (read-only).",
     "url": "https://mcp.algolia.com/mcp",
@@ -56,6 +190,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "alltrails",
+    "logo": "/assets/connections/alltrails.png",
     "name": "AllTrails",
     "description": "AllTrails: find hikes and trails with reviews and ratings.",
     "url": "https://www.alltrails.com/mcp",
@@ -66,6 +201,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "alpaca",
+    "logo": "/assets/connections/alpaca.png",
     "name": "Alpaca",
     "description": "Trading accounts, orders, positions, and market data from Alpaca.",
     "url": "https://mcp.alpaca.markets/mcp",
@@ -76,6 +212,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "alpha-vantage",
+    "logo": "/assets/connections/alpha-vantage.png",
     "name": "Alpha Vantage",
     "description": "Stocks, forex, and economic indicators from Alpha Vantage.",
     "url": "https://mcp.alphavantage.co/mcp",
@@ -86,6 +223,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "amplitude",
+    "logo": "/assets/connections/amplitude.png",
     "name": "Amplitude",
     "description": "Amplitude analytics: charts, dashboards, experiments, flags.",
     "url": "https://mcp.amplitude.com/mcp",
@@ -96,6 +234,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "apify",
+    "logo": "/assets/connections/apify.png",
     "name": "Apify",
     "description": "Run Apify actors and fetch datasets from your Apify account.",
     "url": "https://mcp.apify.com/",
@@ -106,6 +245,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "apollo",
+    "logo": "/assets/connections/apollo.png",
     "name": "Apollo.io",
     "description": "Contacts, accounts, and sales engagement data from Apollo.io.",
     "url": "https://mcp.apollo.io/mcp",
@@ -116,6 +256,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "appwrite",
+    "logo": "/assets/connections/appwrite.png",
     "name": "Appwrite",
     "description": "Projects, databases, functions, and users from your Appwrite organization.",
     "url": "https://mcp.appwrite.io/",
@@ -126,6 +267,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "asana",
+    "logo": "/assets/connections/asana.png",
     "name": "Asana",
     "description": "Tasks, projects, and goals from your Asana workspace.",
     "url": "https://mcp.asana.com/v2/mcp",
@@ -136,6 +278,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "assemblyai",
+    "logo": "/assets/connections/assemblyai.png",
     "name": "AssemblyAI",
     "description": "Transcribe and analyze audio with AssemblyAI.",
     "url": "https://mcp.assemblyai.com/mcp",
@@ -146,6 +289,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "atlassian",
+    "logo": "/assets/connections/atlassian.png",
     "name": "Atlassian",
     "description": "Jira issues and Confluence pages via Atlassian's hosted remote MCP.",
     "url": "https://mcp.atlassian.com/v1/mcp/authv2",
@@ -156,6 +300,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "attio",
+    "logo": "/assets/connections/attio.png",
     "name": "Attio",
     "description": "CRM records, lists, and notes in Attio.",
     "url": "https://mcp.attio.com/mcp",
@@ -166,6 +311,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "aweber",
+    "logo": "/assets/connections/aweber.png",
     "name": "AWeber",
     "description": "Email campaigns, subscribers, and lists from AWeber.",
     "url": "https://mcp.aweber.com/mcp",
@@ -176,6 +322,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "aws-knowledge",
+    "logo": "/assets/connections/aws-knowledge.png",
     "name": "AWS Knowledge",
     "description": "Authoritative AWS docs, API references, and best practices.",
     "url": "https://knowledge-mcp.global.api.aws",
@@ -186,6 +333,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "basecamp",
+    "logo": "/assets/connections/basecamp.png",
     "name": "Basecamp",
     "description": "Projects, to-dos, messages, and files from Basecamp.",
     "url": "https://mcp.basecamp.com/mcp",
@@ -196,6 +344,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "beehiiv",
+    "logo": "/assets/connections/beehiiv.png",
     "name": "beehiiv",
     "description": "Newsletters, subscribers, and posts from beehiiv.",
     "url": "https://mcp.beehiiv.com/mcp",
@@ -206,6 +355,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "betterstack",
+    "logo": "/assets/connections/betterstack.png",
     "name": "Better Stack",
     "description": "Better Stack: logs, uptime monitors, incidents, and status pages.",
     "url": "https://mcp.betterstack.com",
@@ -216,6 +366,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "box",
+    "logo": "/assets/connections/box.png",
     "name": "Box",
     "description": "Files, folders, and shared content from your Box account.",
     "url": "https://mcp.box.com/mcp",
@@ -226,6 +377,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "braze",
+    "logo": "/assets/connections/braze.png",
     "name": "Braze",
     "description": "Campaigns, canvases, and engagement data from Braze.",
     "url": "https://mcp.braze.com/mcp",
@@ -236,6 +388,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "buffer",
+    "logo": "/assets/connections/buffer.png",
     "name": "Buffer",
     "description": "Social posts, channels, and analytics from Buffer.",
     "url": "https://mcp.buffer.com/mcp",
@@ -246,6 +399,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "buildkite",
+    "logo": "/assets/connections/buildkite.png",
     "name": "Buildkite",
     "description": "CI/CD pipelines, builds, and test results from Buildkite.",
     "url": "https://mcp.buildkite.com/mcp",
@@ -256,6 +410,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "cal",
+    "logo": "/assets/connections/cal.png",
     "name": "Cal.com",
     "description": "Bookings, event types, availability, and schedules from Cal.com.",
     "url": "https://mcp.cal.com/mcp",
@@ -266,6 +421,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "calendly",
+    "logo": "/assets/connections/calendly.jpg",
     "name": "Calendly",
     "description": "Scheduling links, events, and invitees from Calendly.",
     "url": "https://mcp.calendly.com",
@@ -276,6 +432,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "canva",
+    "logo": "/assets/connections/canva.png",
     "name": "Canva",
     "description": "Create, search, and manage Canva designs.",
     "url": "https://mcp.canva.com/mcp",
@@ -286,6 +443,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "circleci",
+    "logo": "/assets/connections/circleci.png",
     "name": "CircleCI",
     "description": "CircleCI: diagnose build failures, read logs, rerun workflows.",
     "url": "https://mcp.circleci.com/v1/mcp",
@@ -296,6 +454,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "clerk",
+    "logo": "/assets/connections/clerk.png",
     "name": "Clerk",
     "description": "Users, organizations, and sessions from your Clerk application.",
     "url": "https://mcp.clerk.com/mcp",
@@ -306,6 +465,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "clevertap",
+    "logo": "/assets/connections/clevertap.png",
     "name": "CleverTap",
     "description": "Segments, campaigns, and engagement data from CleverTap.",
     "url": "https://mcp.clevertap.com/mcp",
@@ -316,6 +476,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "clickhouse",
+    "logo": "/assets/connections/clickhouse.png",
     "name": "ClickHouse",
     "description": "Query ClickHouse Cloud services, databases, and tables.",
     "url": "https://mcp.clickhouse.cloud/mcp",
@@ -326,6 +487,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "clickup",
+    "logo": "/assets/connections/clickup.png",
     "name": "ClickUp",
     "description": "Tasks, docs, and workspaces in ClickUp.",
     "url": "https://mcp.clickup.com/mcp",
@@ -336,6 +498,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "close",
+    "logo": "/assets/connections/close.png",
     "name": "Close",
     "description": "Sales CRM: leads, opportunities, calls, and emails.",
     "url": "https://mcp.close.com/mcp",
@@ -346,6 +509,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "cloudflare",
+    "logo": "/assets/connections/cloudflare.png",
     "name": "Cloudflare",
     "description": "Full Cloudflare API access via the official remote MCP.",
     "url": "https://mcp.cloudflare.com/mcp?codemode=false",
@@ -356,6 +520,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "cloudinary",
+    "logo": "/assets/connections/cloudinary.png",
     "name": "Cloudinary",
     "description": "Upload, search, and transform media assets in Cloudinary.",
     "url": "https://asset-management.mcp.cloudinary.com/mcp",
@@ -366,6 +531,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "comfy-cloud",
+    "logo": "/assets/connections/comfy-cloud.png",
     "name": "Comfy Cloud",
     "description": "Generate images, video, audio, and 3D on Comfy Cloud.",
     "url": "https://cloud.comfy.org/mcp",
@@ -376,6 +542,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "contentful",
+    "logo": "/assets/connections/contentful.png",
     "name": "Contentful",
     "description": "Content types, entries, and assets from your Contentful space.",
     "url": "https://mcp.contentful.com/mcp",
@@ -386,6 +553,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "context7",
+    "logo": "/assets/connections/context7.png",
     "name": "Context7",
     "description": "Up-to-date, version-specific library docs and code examples.",
     "url": "https://mcp.context7.com/mcp",
@@ -396,6 +564,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "convex",
+    "logo": "/assets/connections/convex.png",
     "name": "Convex",
     "description": "Inspect and manage Convex deployments, tables, and functions.",
     "url": "https://mcp.convex.dev/mcp",
@@ -406,6 +575,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "craft",
+    "logo": "/assets/connections/craft.png",
     "name": "Craft",
     "description": "Craft: structured docs, tasks, and personal knowledge base.",
     "url": "https://mcp.craft.do/my/mcp",
@@ -416,6 +586,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "customer-io",
+    "logo": "/assets/connections/customer-io.png",
     "name": "Customer.io",
     "description": "Journeys, campaigns, and customer profiles from Customer.io.",
     "url": "https://mcp.customer.io/mcp",
@@ -426,6 +597,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "datadog",
+    "logo": "/assets/connections/datadog.png",
     "name": "Datadog",
     "description": "Logs, monitors, dashboards, and incidents from Datadog.",
     "url": "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp",
@@ -436,6 +608,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "deepwiki",
+    "logo": "/assets/connections/deepwiki.png",
     "name": "DeepWiki",
     "description": "Ask questions about any public GitHub repo (Devin's DeepWiki).",
     "url": "https://mcp.deepwiki.com/mcp",
@@ -446,6 +619,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "digitalocean",
+    "logo": "/assets/connections/digitalocean.png",
     "name": "DigitalOcean",
     "description": "Droplets, databases, and infrastructure in your DigitalOcean account.",
     "url": "https://mcp.digitalocean.com/mcp",
@@ -456,6 +630,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "docusign",
+    "logo": "/assets/connections/docusign.png",
     "name": "DocuSign",
     "description": "Envelopes, templates, and agreements from your DocuSign account.",
     "url": "https://mcp.docusign.com/mcp",
@@ -466,6 +641,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "dropbox",
+    "logo": "/assets/connections/dropbox.png",
     "name": "Dropbox",
     "description": "Search, read, and manage files in Dropbox.",
     "url": "https://mcp.dropbox.com/mcp",
@@ -476,6 +652,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "elevenlabs",
+    "logo": "/assets/connections/elevenlabs.png",
     "name": "ElevenLabs",
     "description": "Generate speech, clone voices, and manage ElevenLabs agents.",
     "url": "https://api.elevenlabs.io/v1/mcp",
@@ -486,6 +663,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "exa",
+    "logo": "/assets/connections/exa.png",
     "name": "Exa",
     "description": "Web search, page fetching, and research via Exa.",
     "url": "https://mcp.exa.ai/mcp",
@@ -496,6 +674,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "fal",
+    "logo": "/assets/connections/fal.png",
     "name": "fal",
     "description": "Generate images, video, and audio with fal models.",
     "url": "https://mcp.fal.ai/mcp",
@@ -506,6 +685,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "fathom",
+    "logo": "/assets/connections/fathom.png",
     "name": "Fathom",
     "description": "Meeting recordings, transcripts, and summaries from Fathom.",
     "url": "https://api.fathom.ai/mcp",
@@ -516,6 +696,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "figma",
+    "logo": "/assets/connections/figma.png",
     "name": "Figma",
     "description": "Official Figma remote MCP — design context, Code Connect, and write-to-canvas via https://mcp.figma.com/mcp (OAuth).",
     "url": "https://mcp.figma.com/mcp",
@@ -526,6 +707,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "finnhub",
+    "logo": "/assets/connections/finnhub.png",
     "name": "Finnhub",
     "description": "Stock quotes, company fundamentals, and market news from Finnhub.",
     "url": "https://mcp.finnhub.io/mcp",
@@ -536,6 +718,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "firecrawl",
+    "logo": "/assets/connections/firecrawl.png",
     "name": "Firecrawl",
     "description": "Scrape, crawl, and search the web with Firecrawl.",
     "url": "https://mcp.firecrawl.dev/v2/mcp",
@@ -546,6 +729,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "fireflies",
+    "logo": "/assets/connections/fireflies.png",
     "name": "Fireflies",
     "description": "Meeting transcripts, summaries, and action items.",
     "url": "https://api.fireflies.ai/mcp",
@@ -556,6 +740,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "framer",
+    "logo": "/assets/connections/framer.png",
     "name": "Framer",
     "description": "Create and edit Framer sites, pages, and CMS content.",
     "url": "https://mcp.framer.com/mcp",
@@ -566,6 +751,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "gamma",
+    "logo": "/assets/connections/gamma.jpg",
     "name": "Gamma",
     "description": "Gamma: generate and edit AI presentations, docs, and sites.",
     "url": "https://mcp.gamma.app/mcp",
@@ -576,6 +762,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "gitbook",
+    "logo": "/assets/connections/gitbook.png",
     "name": "GitBook",
     "description": "Documentation spaces, pages, and search from GitBook.",
     "url": "https://mcp.gitbook.com/mcp",
@@ -586,6 +773,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "github",
+    "logo": "/assets/connections/github.png",
     "name": "GitHub",
     "description": "Repositories, issues, pull requests, and code search on GitHub.",
     "url": "https://api.githubcopilot.com/mcp/",
@@ -596,6 +784,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "gitlab",
+    "logo": "/assets/connections/gitlab.png",
     "name": "GitLab",
     "description": "GitLab: issues, merge requests, pipelines, and repo context.",
     "url": "https://gitlab.com/api/v4/mcp",
@@ -606,6 +795,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "globalping",
+    "logo": "/assets/connections/globalping.png",
     "name": "Globalping",
     "description": "Ping, traceroute, DNS, and HTTP tests from global probes.",
     "url": "https://mcp.globalping.dev/mcp",
@@ -616,6 +806,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "gong",
+    "logo": "/assets/connections/gong.png",
     "name": "Gong",
     "description": "Sales calls, transcripts, and revenue insights from Gong.",
     "url": "https://mcp.gong.io/mcp",
@@ -626,6 +817,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "gorgias",
+    "logo": "/assets/connections/gorgias.png",
     "name": "Gorgias",
     "description": "Support tickets, customers, and help center content from Gorgias.",
     "url": "https://mcp.gorgias.com/mcp",
@@ -636,6 +828,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "grafana",
+    "logo": "/assets/connections/grafana.png",
     "name": "Grafana",
     "description": "Query metrics, logs, dashboards, alerts, and incidents from Grafana Cloud.",
     "url": "https://mcp.grafana.com/mcp",
@@ -646,6 +839,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "granola",
+    "logo": "/assets/connections/granola.png",
     "name": "Granola",
     "description": "Meeting notes, transcripts, and action items from Granola.",
     "url": "https://mcp.granola.ai/mcp",
@@ -656,6 +850,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "greenhouse",
+    "logo": "/assets/connections/greenhouse.png",
     "name": "Greenhouse",
     "description": "Jobs, candidates, and recruiting data from Greenhouse.",
     "url": "https://mcp.greenhouse.io/mcp",
@@ -666,6 +861,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "harness",
+    "logo": "/assets/connections/harness.png",
     "name": "Harness",
     "description": "Pipelines, deployments, and service health from Harness.",
     "url": "https://mcp.harness.io/mcp",
@@ -676,6 +872,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "heroku",
+    "logo": "/assets/connections/heroku.jpg",
     "name": "Heroku",
     "description": "Apps, dynos, pipelines, and add-ons in your Heroku account.",
     "url": "https://mcp.heroku.com/mcp",
@@ -686,6 +883,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "heygen",
+    "logo": "/assets/connections/heygen.png",
     "name": "HeyGen",
     "description": "Create and manage avatars and videos with HeyGen.",
     "url": "https://mcp.heygen.com/mcp/v1/",
@@ -696,6 +894,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "higgsfield",
+    "logo": "/assets/connections/higgsfield.png",
     "name": "Higgsfield",
     "description": "Generate images and videos with Higgsfield AI models.",
     "url": "https://mcp.higgsfield.ai/mcp",
@@ -706,6 +905,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "honeycomb",
+    "logo": "/assets/connections/honeycomb.png",
     "name": "Honeycomb",
     "description": "Traces, queries, and observability data from Honeycomb.",
     "url": "https://mcp.honeycomb.io/mcp",
@@ -716,6 +916,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "hugging_face",
+    "logo": "/assets/connections/hugging_face.png",
     "name": "Hugging Face",
     "description": "Models, datasets, Spaces, and papers from the Hugging Face Hub.",
     "url": "https://huggingface.co/mcp",
@@ -726,6 +927,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "incidentio",
+    "logo": "/assets/connections/incidentio.png",
     "name": "incident.io",
     "description": "Incidents, alerts, and on-call schedules from incident.io.",
     "url": "https://mcp.incident.io/mcp",
@@ -736,6 +938,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "indeed",
+    "logo": "/assets/connections/indeed.png",
     "name": "Indeed",
     "description": "Search jobs and listings on Indeed.",
     "url": "https://mcp.indeed.com/claude/mcp",
@@ -746,6 +949,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "instacart",
+    "logo": "/assets/connections/instacart.png",
     "name": "Instacart",
     "description": "Grocery search, recipes, and shopping lists via Instacart.",
     "url": "https://mcp.instacart.com/mcp",
@@ -756,6 +960,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "intercom",
+    "logo": "/assets/connections/intercom.png",
     "name": "Intercom",
     "description": "Conversations, tickets, and customer data from Intercom.",
     "url": "https://mcp.intercom.com/mcp",
@@ -766,6 +971,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "jina",
+    "logo": "/assets/connections/jina.png",
     "name": "Jina AI",
     "description": "Web reading, search, and embeddings with Jina AI.",
     "url": "https://mcp.jina.ai/sse",
@@ -776,6 +982,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "jotform",
+    "logo": "/assets/connections/jotform.png",
     "name": "Jotform",
     "description": "Forms, submissions, and responses from Jotform.",
     "url": "https://mcp.jotform.com/mcp",
@@ -786,6 +993,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "kinsta",
+    "logo": "/assets/connections/kinsta.png",
     "name": "Kinsta",
     "description": "WordPress sites, environments, and hosting data from Kinsta.",
     "url": "https://mcp.kinsta.com/mcp",
@@ -796,6 +1004,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "kiwi",
+    "logo": "/assets/connections/kiwi.png",
     "name": "Kiwi.com",
     "description": "Kiwi.com flight search: itineraries with direct booking links.",
     "url": "https://mcp.kiwi.com",
@@ -806,6 +1015,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "klaviyo",
+    "logo": "/assets/connections/klaviyo.png",
     "name": "Klaviyo",
     "description": "Klaviyo marketing: campaigns, flows, segments, and reporting.",
     "url": "https://mcp.klaviyo.com/mcp?core-tools-only=true&disable-tools-with-user-generated-content=true",
@@ -816,6 +1026,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "launchdarkly",
+    "logo": "/assets/connections/launchdarkly.png",
     "name": "LaunchDarkly",
     "description": "Feature flags, environments, and experiments in LaunchDarkly.",
     "url": "https://mcp.launchdarkly.com/mcp",
@@ -826,6 +1037,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "linear",
+    "logo": "/assets/connections/linear.jpg",
     "name": "Linear",
     "description": "Find, create, and update Linear issues, projects, and comments.",
     "url": "https://mcp.linear.app/mcp",
@@ -836,6 +1048,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "mailerlite",
+    "logo": "/assets/connections/mailerlite.png",
     "name": "MailerLite",
     "description": "Subscribers, campaigns, and automations from MailerLite.",
     "url": "https://mcp.mailerlite.com/mcp",
@@ -846,6 +1059,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "mapbox",
+    "logo": "/assets/connections/mapbox.png",
     "name": "Mapbox",
     "description": "Mapbox documentation search for maps, geocoding, and navigation.",
     "url": "https://mcp-docs.mapbox.com/mcp",
@@ -856,6 +1070,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "mercury",
+    "logo": "/assets/connections/mercury.png",
     "name": "Mercury",
     "description": "Accounts, transactions, and payments from your Mercury banking.",
     "url": "https://mcp.mercury.com/mcp",
@@ -866,6 +1081,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "microsoft-learn",
+    "logo": "/assets/connections/microsoft-learn.png",
     "name": "Microsoft Learn",
     "description": "Official Microsoft, Azure, and .NET docs and code samples.",
     "url": "https://learn.microsoft.com/api/mcp",
@@ -876,6 +1092,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "miro",
+    "logo": "/assets/connections/miro.png",
     "name": "Miro",
     "description": "Read and edit Miro boards, diagrams, and frames.",
     "url": "https://mcp.miro.com/",
@@ -886,6 +1103,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "mixpanel",
+    "logo": "/assets/connections/mixpanel.png",
     "name": "Mixpanel",
     "description": "Mixpanel analytics: events, funnels, retention, dashboards.",
     "url": "https://mcp.mixpanel.com/mcp",
@@ -896,6 +1114,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "monday",
+    "logo": "/assets/connections/monday.png",
     "name": "monday.com",
     "description": "Boards, items, docs, and workflows in monday.com.",
     "url": "https://mcp.monday.com/mcp",
@@ -906,6 +1125,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "mongodb",
+    "logo": "/assets/connections/mongodb.png",
     "name": "MongoDB",
     "description": "Query MongoDB Atlas clusters, databases, and collections.",
     "url": "https://mcp.mongodb.com/mcp",
@@ -916,6 +1136,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "motherduck",
+    "logo": "/assets/connections/motherduck.jpg",
     "name": "MotherDuck",
     "description": "MotherDuck: query DuckDB cloud warehouses with SQL.",
     "url": "https://api.motherduck.com/mcp",
@@ -926,6 +1147,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "namecheap",
+    "logo": "/assets/connections/namecheap.png",
     "name": "Namecheap",
     "description": "Domains, DNS, and hosting from your Namecheap account.",
     "url": "https://mcp.namecheap.com/mcp",
@@ -936,6 +1158,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "neon",
+    "logo": "/assets/connections/neon.png",
     "name": "Neon",
     "description": "Neon serverless Postgres: projects, branches, and SQL.",
     "url": "https://mcp.neon.tech/mcp",
@@ -946,6 +1169,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "netlify",
+    "logo": "/assets/connections/netlify.png",
     "name": "Netlify",
     "description": "Sites, deploys, and env vars via Netlify's hosted MCP.",
     "url": "https://netlify-mcp.netlify.app/mcp",
@@ -956,6 +1180,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "newrelic",
+    "logo": "/assets/connections/newrelic.png",
     "name": "New Relic",
     "description": "Query New Relic metrics, logs, alerts, and traces.",
     "url": "https://mcp.newrelic.com/mcp",
@@ -966,6 +1191,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "notion",
+    "logo": "/assets/connections/notion.png",
     "name": "Notion",
     "description": "Pages and databases from your Notion workspace.",
     "url": "https://mcp.notion.com/mcp",
@@ -976,6 +1202,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "omnisend",
+    "logo": "/assets/connections/omnisend.png",
     "name": "Omnisend",
     "description": "Email, SMS, and automation data from Omnisend.",
     "url": "https://mcp.omnisend.com/mcp",
@@ -986,6 +1213,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "otter",
+    "logo": "/assets/connections/otter.png",
     "name": "Otter.ai",
     "description": "Meeting transcripts, summaries, and action items from Otter.ai.",
     "url": "https://mcp.otter.ai/mcp",
@@ -996,6 +1224,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "pagerduty",
+    "logo": "/assets/connections/pagerduty.png",
     "name": "PagerDuty",
     "description": "Incidents, schedules, and on-call information from PagerDuty.",
     "url": "https://mcp.pagerduty.com/mcp",
@@ -1006,6 +1235,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "pandadoc",
+    "logo": "/assets/connections/pandadoc.png",
     "name": "PandaDoc",
     "description": "Documents, templates, and e-signature workflows in PandaDoc.",
     "url": "https://mcp.pandadoc.com/v1/mcp",
@@ -1016,6 +1246,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "paypal",
+    "logo": "/assets/connections/paypal.png",
     "name": "PayPal",
     "description": "Payments, invoices, and subscriptions via PayPal's hosted MCP.",
     "url": "https://mcp.paypal.com/sse",
@@ -1026,6 +1257,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "personio",
+    "logo": "/assets/connections/personio.png",
     "name": "Personio",
     "description": "Employees, absences, and HR workflows from Personio.",
     "url": "https://mcp.personio.de/mcp",
@@ -1036,6 +1268,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "plaid",
+    "logo": "/assets/connections/plaid.png",
     "name": "Plaid",
     "description": "Plaid dashboard: integrations, Items, and usage debugging.",
     "url": "https://api.dashboard.plaid.com/mcp/",
@@ -1046,6 +1279,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "planetscale",
+    "logo": "/assets/connections/planetscale.png",
     "name": "PlanetScale",
     "description": "Databases, branches, and schema insights from PlanetScale.",
     "url": "https://mcp.pscale.dev/mcp/planetscale",
@@ -1056,6 +1290,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "posthog",
+    "logo": "/assets/connections/posthog.png",
     "name": "PostHog",
     "description": "Product analytics, insights, and feature flags from PostHog.",
     "url": "https://mcp.posthog.com/mcp",
@@ -1066,6 +1301,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "postman",
+    "logo": "/assets/connections/postman.png",
     "name": "Postman",
     "description": "Postman workspaces, collections, environments, and APIs.",
     "url": "https://mcp.postman.com/minimal",
@@ -1076,6 +1312,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "prisma-postgres",
+    "logo": "/assets/connections/prisma-postgres.png",
     "name": "Prisma Postgres",
     "description": "Create and manage Prisma Postgres databases.",
     "url": "https://mcp.prisma.io/mcp",
@@ -1086,6 +1323,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "productboard",
+    "logo": "/assets/connections/productboard.png",
     "name": "Productboard",
     "description": "Features, insights, and roadmaps from Productboard.",
     "url": "https://mcp.productboard.com/mcp",
@@ -1096,6 +1334,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "railway",
+    "logo": "/assets/connections/railway.png",
     "name": "Railway",
     "description": "Railway: projects, services, deployments, and environments.",
     "url": "https://mcp.railway.com",
@@ -1106,6 +1345,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "ramp",
+    "logo": "/assets/connections/ramp.png",
     "name": "Ramp",
     "description": "Spend, cards, transactions, and vendors from Ramp.",
     "url": "https://mcp.ramp.com/mcp",
@@ -1116,6 +1356,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "recorded-future",
+    "logo": "/assets/connections/recorded-future.png",
     "name": "Recorded Future",
     "description": "Threat intelligence, alerts, and risk context from Recorded Future.",
     "url": "https://mcp.recordedfuture.com/mcp",
@@ -1126,6 +1367,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "render",
+    "logo": "/assets/connections/render.png",
     "name": "Render",
     "description": "Web services, databases, and deploys on Render.",
     "url": "https://mcp.render.com/mcp",
@@ -1136,6 +1378,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "rentahuman",
+    "logo": "/assets/connections/rentahuman.png",
     "name": "RentAHuman",
     "description": "Find people and manage real-world work through RentAHuman.",
     "url": "https://rentahuman.ai/api/mcp",
@@ -1146,6 +1389,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "replicate",
+    "logo": "/assets/connections/replicate.jpg",
     "name": "Replicate",
     "description": "Run and manage Replicate models and predictions.",
     "url": "https://mcp.replicate.com/mcp",
@@ -1156,6 +1400,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "resend",
+    "logo": "/assets/connections/resend.png",
     "name": "Resend",
     "description": "Send and manage transactional email with Resend.",
     "url": "https://mcp.resend.com/mcp",
@@ -1166,6 +1411,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "rippling",
+    "logo": "/assets/connections/rippling.png",
     "name": "Rippling",
     "description": "Employees, payroll, and HR data from Rippling.",
     "url": "https://mcp.rippling.com/mcp",
@@ -1176,6 +1422,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "robinhood",
+    "logo": "/assets/connections/robinhood.png",
     "name": "Robinhood",
     "description": "Robinhood agentic trading: portfolio, balances, and orders.",
     "url": "https://agent.robinhood.com/mcp/trading",
@@ -1186,6 +1433,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "rootly",
+    "logo": "/assets/connections/rootly.png",
     "name": "Rootly",
     "description": "Incidents, alerts, and on-call workflows from Rootly.",
     "url": "https://mcp.rootly.com/mcp",
@@ -1196,6 +1444,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "runway",
+    "logo": "/assets/connections/runway.png",
     "name": "Runway",
     "description": "Generate and edit video with Runway's AI models.",
     "url": "https://mcp.runwayml.com/mcp",
@@ -1206,6 +1455,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "sanity",
+    "logo": "/assets/connections/sanity.png",
     "name": "Sanity",
     "description": "Query and manage content in your Sanity datasets.",
     "url": "https://mcp.sanity.io/mcp",
@@ -1216,6 +1466,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "semgrep",
+    "logo": "/assets/connections/semgrep.png",
     "name": "Semgrep",
     "description": "Scan code for security vulnerabilities with Semgrep.",
     "url": "https://mcp.semgrep.ai/mcp",
@@ -1226,6 +1477,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "sentry",
+    "logo": "/assets/connections/sentry.png",
     "name": "Sentry",
     "description": "Issues, stack traces, and error context from Sentry.",
     "url": "https://mcp.sentry.dev/mcp",
@@ -1236,6 +1488,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "similarweb",
+    "logo": "/assets/connections/similarweb.png",
     "name": "Similarweb",
     "description": "Website traffic, rankings, and market intelligence from Similarweb.",
     "url": "https://mcp.similarweb.com/mcp",
@@ -1246,6 +1499,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "slack",
+    "logo": "/assets/connections/slack.png",
     "name": "Slack",
     "description": "Search messages, read channels, and post updates in Slack.",
     "url": "https://mcp.slack.com/mcp",
@@ -1256,6 +1510,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "smartsheet",
+    "logo": "/assets/connections/smartsheet.png",
     "name": "Smartsheet",
     "description": "Sheets, rows, and workspace data from Smartsheet.",
     "url": "https://mcp.smartsheet.com/mcp",
@@ -1266,6 +1521,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "sprinklr",
+    "logo": "/assets/connections/sprinklr.png",
     "name": "Sprinklr",
     "description": "Social listening, publishing, and engagement from Sprinklr.",
     "url": "https://mcp.sprinklr.com/mcp",
@@ -1276,6 +1532,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "sprout-social",
+    "logo": "/assets/connections/sprout-social.png",
     "name": "Sprout Social",
     "description": "Social posts, analytics, and engagement from Sprout Social.",
     "url": "https://mcp.sproutsocial.com/mcp",
@@ -1286,6 +1543,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "square",
+    "logo": "/assets/connections/square.png",
     "name": "Square",
     "description": "Catalog, orders, and payments via Square's hosted MCP.",
     "url": "https://mcp.squareup.com/sse",
@@ -1296,6 +1554,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "squarespace",
+    "logo": "/assets/connections/squarespace.png",
     "name": "Squarespace",
     "description": "Domains, sites, and commerce tools from Squarespace.",
     "url": "https://mcp.squarespace.com/mcp",
@@ -1306,6 +1565,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "stackoverflow",
+    "logo": "/assets/connections/stackoverflow.png",
     "name": "Stack Overflow",
     "description": "Search Stack Overflow questions, answers, and tags.",
     "url": "https://mcp.stackoverflow.com",
@@ -1316,6 +1576,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "statsig",
+    "logo": "/assets/connections/statsig.png",
     "name": "Statsig",
     "description": "Feature gates, experiments, and analytics from Statsig.",
     "url": "https://api.statsig.com/v1/mcp",
@@ -1326,6 +1587,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "strava",
+    "logo": "/assets/connections/strava.png",
     "name": "Strava",
     "description": "Strava: activities, fitness trends, training load (read-only).",
     "url": "https://mcp.strava.com/mcp",
@@ -1336,6 +1598,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "stripe",
+    "logo": "/assets/connections/stripe.png",
     "name": "Stripe",
     "description": "Payments, customers, and invoices via Stripe's hosted MCP.",
     "url": "https://mcp.stripe.com",
@@ -1346,6 +1609,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "sumo-logic",
+    "logo": "/assets/connections/sumo-logic.png",
     "name": "Sumo Logic",
     "description": "Logs, metrics, and observability queries from Sumo Logic.",
     "url": "https://mcp.sumologic.com/mcp",
@@ -1356,6 +1620,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "supabase",
+    "logo": "/assets/connections/supabase.png",
     "name": "Supabase",
     "description": "Database, auth, and storage from your Supabase projects.",
     "url": "https://mcp.supabase.com/mcp",
@@ -1366,6 +1631,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "todoist",
+    "logo": "/assets/connections/todoist.png",
     "name": "Todoist",
     "description": "Manage Todoist tasks and projects.",
     "url": "https://ai.todoist.net/mcp",
@@ -1376,6 +1642,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "trivago",
+    "logo": "/assets/connections/trivago.png",
     "name": "trivago",
     "description": "trivago hotel search: compare prices by city and dates.",
     "url": "https://mcp.trivago.com/mcp",
@@ -1386,6 +1653,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "twelve-data",
+    "logo": "/assets/connections/twelve-data.png",
     "name": "Twelve Data",
     "description": "Stocks, forex, and crypto market data from Twelve Data.",
     "url": "https://mcp.twelvedata.com/mcp",
@@ -1396,6 +1664,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "twilio-docs",
+    "logo": "/assets/connections/twilio-docs.png",
     "name": "Twilio Docs",
     "description": "Twilio developer docs search (public beta, read-only).",
     "url": "https://mcp.twilio.com/docs",
@@ -1406,6 +1675,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "typeform",
+    "logo": "/assets/connections/typeform.png",
     "name": "Typeform",
     "description": "Forms, responses, and workspaces from your Typeform account.",
     "url": "https://api.typeform.com/mcp",
@@ -1416,16 +1686,18 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "unreal-engine",
+    "logo": "/assets/connections/unreal-engine.png",
     "name": "Unreal Engine",
     "description": "Drive the Unreal Engine 5.8 editor over its local MCP server.",
     "url": "http://127.0.0.1:8000/mcp",
-    "host": "",
+    "host": "unrealengine.com",
     "auth": "none",
     "source": "https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor",
     "color": "#0E1128"
   },
   {
     "id": "vercel",
+    "logo": "/assets/connections/vercel.png",
     "name": "Vercel",
     "description": "Deployments, logs, and projects via Vercel's hosted MCP.",
     "url": "https://mcp.vercel.com",
@@ -1436,6 +1708,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "vultr",
+    "logo": "/assets/connections/vultr.png",
     "name": "Vultr",
     "description": "Cloud instances, storage, and networking from Vultr.",
     "url": "https://mcp.vultr.com/mcp",
@@ -1446,6 +1719,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "webflow",
+    "logo": "/assets/connections/webflow.png",
     "name": "Webflow",
     "description": "Sites, CMS collections, and pages via Webflow's hosted MCP.",
     "url": "https://mcp.webflow.com/mcp",
@@ -1456,6 +1730,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "wise",
+    "logo": "/assets/connections/wise.png",
     "name": "Wise",
     "description": "Transfers, balances, and payment data from Wise.",
     "url": "https://mcp.wise.com/mcp",
@@ -1466,6 +1741,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "wix",
+    "logo": "/assets/connections/wix.png",
     "name": "Wix",
     "description": "Sites, stores, and content in your Wix account.",
     "url": "https://mcp.wix.com/mcp",
@@ -1476,6 +1752,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "wolfram",
+    "logo": "/assets/connections/wolfram.png",
     "name": "Wolfram",
     "description": "Wolfram|Alpha computation, math, and curated knowledge.",
     "url": "https://agenttools.wolfram.com/mcp",
@@ -1486,6 +1763,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "wordpress-com",
+    "logo": "/assets/connections/wordpress-com.png",
     "name": "WordPress.com",
     "description": "WordPress.com: posts, pages, drafts, stats, and comments.",
     "url": "https://public-api.wordpress.com/wpcom/v2/mcp/v1",
@@ -1496,6 +1774,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "xero",
+    "logo": "/assets/connections/xero.png",
     "name": "Xero",
     "description": "Invoices, contacts, and accounting data from Xero.",
     "url": "https://mcp.xero.com/mcp",
@@ -1506,6 +1785,7 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
   },
   {
     "id": "zendesk",
+    "logo": "/assets/connections/zendesk.jpg",
     "name": "Zendesk",
     "description": "Tickets, users, and help center content from Zendesk.",
     "url": "https://mcp.zendesk.com/mcp",
@@ -1515,3 +1795,24 @@ export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [
     "color": "#03363D"
   }
 ]
+
+const POPULAR_RANK = new Map(POPULAR_IDS.map((id, index) => [id, index]))
+
+// Array.prototype.sort is stable, so entries outside the popularity list keep their alphabetical order.
+const REMOTE_SORTED = [...REMOTE_ENTRIES].sort((left, right) => {
+  const leftRank = POPULAR_RANK.get(left.id)
+  const rightRank = POPULAR_RANK.get(right.id)
+
+  if (leftRank !== undefined && rightRank !== undefined) return leftRank - rightRank
+
+  if (leftRank !== undefined) return -1
+
+  if (rightRank !== undefined) return 1
+
+  return 0
+})
+
+export const MCP_CATALOG: ReadonlyArray<McpCatalogEntry> = [...LOCAL_ENTRIES, ...REMOTE_SORTED]
+
+/** Entries the app adds and enables on first use; a user removal is remembered and not re-added. */
+export const PREINSTALLED_MCP: ReadonlyArray<McpCatalogEntry> = LOCAL_ENTRIES.filter((entry) => entry.preinstalled)

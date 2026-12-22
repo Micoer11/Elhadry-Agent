@@ -29,6 +29,8 @@ export function useProviders(directory: Accessor<string | undefined>) {
     void (async () => {
       if (!ref) await data.location.syncInfo()
       const resolved = ref ?? data.location.default()
+
+      if (!resolved.directory) return
       await Promise.all([data.location.provider.sync(resolved), data.location.model.sync(resolved)])
     })().catch(() => undefined)
   })

@@ -19,6 +19,7 @@ type DesktopFileAPI = Pick<
   | "revealPath"
   | "readClipboardImage"
   | "writeClipboardText"
+  | "transcribeAudio"
 >
 
 export function createDesktopFiles(api: DesktopFileAPI, os: DesktopOS) {
@@ -87,6 +88,9 @@ export function createDesktopFiles(api: DesktopFileAPI, os: DesktopOS) {
     },
     writeClipboardText(text: string) {
       return api.writeClipboardText(text)
+    },
+    transcribeAudio(audio: Uint8Array, language: string) {
+      return api.transcribeAudio(audio, language)
     },
   }
 }

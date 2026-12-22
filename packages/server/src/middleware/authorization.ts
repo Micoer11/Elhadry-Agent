@@ -7,7 +7,7 @@ import { PERSISTENT_PTY_CONNECT_PATH } from "@elhadry/protocol/groups/persistent
 import { MCP_CLIENT_PATH } from "@elhadry/protocol/groups/mcp"
 import { PAIRING_CONNECT_PATH } from "@elhadry/protocol/groups/server"
 import { Tunnel } from "@elhadry/core/tunnel"
-import { Effect, Layer, Redacted } from "effect"
+import { Effect, Layer, Option, Redacted } from "effect"
 import { Base64 } from "effect/encoding"
 import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 
@@ -59,6 +59,21 @@ function bareHost(host: string) {
   return host.replace(/:\d+$/, "").toLowerCase()
 }
 
+// Requests addressed to this machine come from a local app or browser and never need the server password.
+function isLoopbackHost(host: string) {
+  const url = URL.parse(`http://${host}`)
+  if (!url) return false
+  return url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname === "[::1]" || url.hostname === "::1"
+}
+
+// The peer address cannot be chosen by the caller, so a remote client cannot ask for the local treatment by
+// sending a loopback Host header. Embedded runtimes without a transport peer never count as local.
+function isLoopbackAddress(address: string | undefined) {
+  if (!address) return false
+  const normalized = address.toLowerCase().replace(/^::ffff:/, "")
+  return normalized === "::1" || normalized === "0:0:0:0:0:0:0:1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(normalized)
+}
+
 /**
  * The live link credentials, keyed by public host.
  *
@@ -105,12 +120,16 @@ export function authorizedRequest(
   links: ReadonlyMap<string, string> = live,
 ) {
   // A proxy forwards the public host in the Host header; an in-process handler may only offer an absolute URL.
-  const host = bareHost(request.headers.host ?? URL.parse(request.url)?.host ?? "")
+  const host = request.headers.host ?? URL.parse(request.url)?.host ?? ""
+  const peer = Option.getOrUndefined(request.remoteAddress)
 
   return credentialFromRequest(request).pipe(
     Effect.map((credential) => {
-      const password = links.get(host)
+      const password = links.get(bareHost(host))
       if (password !== undefined) return matches(credential, config.username, password)
+      if (!ServerAuth.required(config)) return true
+      // The local address opens without a password; anything reached from another machine still proves itself.
+      if (isLoopbackAddress(peer) && isLoopbackHost(host)) return true
       return ServerAuth.authorized(credential, config) || authorizedSessionCookie(request, config)
     }),
   )

@@ -2,6 +2,7 @@ export * as SessionErrors from "./error.js"
 
 import { Schema } from "effect"
 import { Agent } from "@elhadry/schema/agent"
+import { Provider } from "@elhadry/schema/provider"
 import { Skill } from "@elhadry/schema/skill"
 import { SessionMessage } from "./message.js"
 import { SessionSchema } from "./schema.js"
@@ -10,6 +11,16 @@ import { SessionError } from "@elhadry/schema/session-error"
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Session.NotFoundError", {
   sessionID: SessionSchema.ID,
 }) {}
+
+export class ModelLockedError extends Schema.TaggedError<ModelLockedError>()("Session.ModelLockedError", {
+  sessionID: SessionSchema.ID,
+  from: Provider.ID,
+  to: Provider.ID,
+}) {
+  override get message() {
+    return `Model locked: session ${this.sessionID} cannot switch from ${this.from} to ${this.to}`
+  }
+}
 
 export class InvalidListCursorError extends Schema.TaggedError<InvalidListCursorError>()(
   "Session.InvalidListCursorError",

@@ -1,0 +1,152 @@
+[data-file-create-menu] {
+  position: fixed;
+  z-index: 80;
+  width: 248px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 0.5px solid var(--v2-border-border-base, var(--border-weak-base));
+  background: var(--v2-background-bg-layer-01, var(--surface-raised-stronger-non-alpha));
+  box-shadow: var(--v2-elevation-floating, var(--shadow-xs-border));
+  color: var(--v2-text-text-base, var(--text-strong));
+  outline: none;
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-file-create-menu] [data-slot="file-create-heading"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  font-weight: 530;
+  line-height: 1.2;
+  color: var(--v2-text-text-faint, var(--text-weak));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-file-create-menu] [data-slot="file-create-heading-icon"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--v2-icon-icon-base, var(--icon-base));
+}
+
+[data-file-create-menu] [data-slot="file-create-item"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--v2-text-text-base, var(--text-strong));
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 440;
+  line-height: 1;
+  text-align: start;
+  cursor: default;
+  outline: none;
+}
+
+[data-file-create-menu] [data-slot="file-create-item"]:hover,
+[data-file-create-menu] [data-slot="file-create-item"]:focus-visible {
+  background: var(--v2-overlay-simple-overlay-hover, var(--surface-raised-base-hover));
+}
+
+[data-file-create-menu] [data-slot="file-create-item-icon"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--v2-icon-icon-muted, var(--icon-weak));
+}
+
+[data-file-create-menu] [data-slot="file-create-form"] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px;
+}
+
+[data-file-create-menu] [data-slot="file-create-label"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 530;
+  line-height: 1.2;
+  color: var(--v2-text-text-faint, var(--text-weak));
+}
+
+[data-file-create-menu] [data-slot="file-create-input-row"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-file-create-menu] [data-slot="file-create-input"] {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 0.5px solid var(--v2-border-border-base, var(--border-weak-base));
+  background: var(--v2-background-bg-layer-02, var(--surface-base));
+  color: var(--v2-text-text-base, var(--text-strong));
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 440;
+  outline: none;
+  box-sizing: border-box;
+}
+
+[data-file-create-menu] [data-slot="file-create-input"]:focus {
+  border-color: var(--v2-border-border-focus, var(--border-weak-selected));
+  box-shadow: 0 0 0 1px var(--v2-border-border-focus, var(--border-weak-selected));
+}
+
+[data-file-create-menu] [data-slot="file-create-input"]::placeholder {
+  color: var(--v2-text-text-faint, var(--text-weaker));
+}
+
+[data-file-create-menu] [data-slot="file-create-submit"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: var(--v2-background-bg-inverse, var(--surface-invert-base));
+  color: var(--v2-text-text-inverse, var(--text-invert-base));
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 530;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+}
+
+[data-file-create-menu] [data-slot="file-create-submit"]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+[data-file-create-menu] [data-slot="file-create-submit"]:focus-visible {
+  box-shadow: 0 0 0 2px var(--v2-border-border-focus, var(--border-weak-selected));
+}
+
+[data-file-create-menu] [data-slot="file-create-error"] {
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--v2-text-text-danger, var(--text-danger, #e5484d));
+}

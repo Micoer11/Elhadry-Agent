@@ -21,8 +21,12 @@ export class DiffError extends Schema.TaggedError<DiffError>()("Vcs.DiffError", 
   message: Schema.String,
 }) {}
 
-export class InitializeError extends Schema.TaggedError<InitializeError>()("Vcs.InitializeError", {
+export class InitializeError extends Schema.TaggedError<InitializeError>()("InitializeError", {
   kind: Schema.Literals(["missing", "conflict", "unknown", "unsupported", "failed"]),
+}) {}
+
+export class RevertError extends Schema.TaggedError<RevertError>()("Vcs.RevertError", {
+  message: Schema.String,
 }) {}
 
 export interface DiffOptions {
@@ -36,17 +40,23 @@ export interface BranchOptions {
   readonly limit?: number
 }
 
+export interface RevertOptions {
+  readonly files?: readonly string[]
+}
+
 export interface Adapter {
   readonly info: () => Effect.Effect<Info>
   readonly base?: () => Effect.Effect<Base | null, DiffError>
   readonly branches: (options?: BranchOptions) => Effect.Effect<BranchList>
   readonly status: () => Effect.Effect<FileStatus[]>
   readonly diff: (mode: Mode, options?: DiffOptions) => Effect.Effect<FileDiff.Info[], DiffError>
+  readonly revert?: (options?: RevertOptions) => Effect.Effect<void, RevertError>
 }
 
 export interface Interface extends Adapter, State.Transformable<VcsEditor> {
   readonly base: () => Effect.Effect<Base | null, DiffError>
   readonly initialize: (providerID: string) => Effect.Effect<void, InitializeError>
+  readonly revert: (options?: RevertOptions) => Effect.Effect<void, RevertError>
 }
 
 interface Data {
@@ -250,6 +260,28 @@ const layer = Layer.effect(
           total += bytes
           return row
         })
+      }),
+      revert: Effect.fn("Vcs.revert")(function* (options?: RevertOptions) {
+        const provider = selected()
+        if (!provider) return yield* new RevertError({ message: "No version control is active for this location" })
+        if (!provider.revert) {
+          return yield* new RevertError({
+            message: "The active version control provider does not support reverting changes",
+          })
+        }
+        yield* provider.revert({ ...scope, ...(options?.files !== undefined ? { files: options.files } : {}) }).pipe(
+          Effect.catchCause((cause) =>
+            Cause.hasInterrupts(cause)
+              ? Effect.failCause(cause).pipe(Effect.orDie)
+              : Effect.gen(function* () {
+                  const error = Cause.squash(cause)
+                  if (error instanceof RevertError) return yield* error
+                  yield* Effect.logWarning("vcs revert failed", { provider: provider.id, cause })
+                  return yield* new RevertError({ message: "Unable to revert changes" })
+                }),
+          ),
+        )
+        yield* refresh()
       }),
     })
   }),

@@ -7,6 +7,8 @@ import { createSizing } from "./helpers"
 import type { SessionModel } from "./model"
 import { clampSessionPanelWidth, sessionPanelWidthMax } from "./session-panel-width"
 
+const FILE_TREE_WIDTH_MIN = 240
+
 /** wide asks for the wider session minimum; sidebar is whether any extension fills the side panel sidebar. */
 export function createSessionScreenLayout(
   session: SessionModel,
@@ -23,8 +25,15 @@ export function createSessionScreenLayout(
   const dockSideOpen = createMemo(() => dockOpen() && dockSide())
 
   const fileTreeOpen = createMemo(
-    () => session.isDesktop() && input.sidebar() && settings.visibility.fileTree() && layout.fileTree.opened(),
+    () =>
+      tabsOpen() &&
+      session.isDesktop() &&
+      input.sidebar() &&
+      settings.visibility.fileTree() &&
+      layout.fileTree.opened(),
   )
+
+  const fileTreeWidth = createMemo(() => Math.max(FILE_TREE_WIDTH_MIN, layout.fileTree.width()))
 
   const resizable = createMemo(() => tabsOpen() || dockSideOpen())
   const besideOpen = createMemo(() => resizable() || fileTreeOpen())
@@ -58,7 +67,7 @@ export function createSessionScreenLayout(
 
     if (resizable()) return `${resizedWidth()}px`
 
-    return `calc(100% - ${layout.fileTree.width()}px)`
+    return `calc(100% - ${fileTreeWidth()}px)`
   })
 
   const panelMax = createMemo(() => {
@@ -97,7 +106,7 @@ export function createSessionScreenLayout(
 
     if (resizable() && width !== undefined) return `${Math.max(0, width - resizedWidth())}px`
 
-    if (fileTreeOpen()) return `${layout.fileTree.width()}px`
+    if (fileTreeOpen()) return `${fileTreeWidth()}px`
 
     return previous
   }, "100%")

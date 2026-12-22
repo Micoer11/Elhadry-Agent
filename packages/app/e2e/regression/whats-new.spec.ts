@@ -213,7 +213,7 @@ async function serveChangelog(page: Page, body: typeof changelog | typeof cliOnl
   return requests
 }
 
-/** Opens Home over one empty project, with this storage, and waits until the window renders. */
+/** Opens the app shell over one empty project, with this storage, and waits until the window renders. */
 async function start(page: Page, seed: SeedInput) {
   await mockWorkspace(page, { name: "Whats New", sessions: [], seed })
   await page.goto("/")
@@ -221,8 +221,8 @@ async function start(page: Page, seed: SeedInput) {
 }
 
 /**
- * Starts as a user who last saw 1.9.1 and serves the changelog only once Home renders. What's New is a modal that hides
- * Home from assistive technology, so opening it first would hide the Settings button `start` waits for.
+ * Starts as a user who last saw 1.9.1 and serves the changelog only once the app shell renders. What's New is a modal
+ * that hides the shell from assistive technology, so opening it first would hide the Settings button `start` waits for.
  */
 async function startUpgraded(page: Page) {
   const held = Promise.withResolvers<void>()

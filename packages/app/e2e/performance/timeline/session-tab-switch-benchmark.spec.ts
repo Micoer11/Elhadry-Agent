@@ -4,6 +4,7 @@ import { expectSessionTitle } from "../../utils/waits"
 import { benchmark, benchmarkDiagnostics, expect } from "../benchmark"
 import { fixture, installStressSessionTabs, installTimelineSettings } from "../../utils/session-fixture"
 import { sessionHref } from "../../utils/app"
+import { sidebarSessionRow } from "../../utils/workspace"
 import { expected, messages } from "../../utils/markdown-sessions"
 import { workload } from "./session-tab-switch.fixture"
 import { createReviewDiffs } from "./timeline-test-helpers"
@@ -125,10 +126,10 @@ async function expectReadyTimeline(page: Page, sessionID: string) {
   )
 }
 
-async function switchSession(page: Page, sessionID: string, title: string) {
-  const tab = page.locator(`[data-slot="titlebar-tabs"] a[href="${sessionHref(sessionID)}"]`)
-  await expect(tab).toHaveCount(1)
-  await tab.click()
+async function switchSession(page: Page, _sessionID: string, title: string) {
+  const row = sidebarSessionRow(page, title)
+  await expect(row).toHaveCount(1)
+  await row.click()
   await expectSessionTitle(page, title)
 }
 

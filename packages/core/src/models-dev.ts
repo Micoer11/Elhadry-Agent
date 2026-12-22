@@ -169,10 +169,10 @@ const BUILDS_OWN_URL = new Set([
   "aisdk:watsonx-ai-provider",
 ])
 
-// These two providers serve OpenCode's own models, so every surface shows their OpenCode names.
+// These two providers serve the product's own models, so every surface shows their product names.
 const PRODUCT_PROVIDER_NAMES: Record<string, string> = {
-  opencode: "Elhadry Zen",
-  "opencode-go": "Elhadry Go",
+  opencode: "OpenCode Console",
+  "opencode-go": "OpenCode Go",
 }
 
 const providerName = (id: string, name: string) => PRODUCT_PROVIDER_NAMES[id] ?? name
@@ -476,7 +476,7 @@ export { Event } from "@elhadry/schema/models-dev"
 
 export interface Interface {
   readonly get: () => Effect.Effect<readonly Snapshot[]>
-  readonly refresh: (force?: boolean) => Effect.Effect<void>
+  readonly refresh: (force?: boolean) => Effect.Effect<boolean>
 }
 
 export const Options = Schema.Struct({
@@ -551,8 +551,8 @@ export const layer = (options?: Options) =>
         (yield* HttpClient.HttpClient).pipe(
           HttpClient.retryTransient({
             retryOn: "errors-and-responses",
-            times: 2,
-            schedule: Schedule.exponential(200).pipe(Schedule.jittered),
+            times: 5,
+            schedule: Schedule.exponential(250).pipe(Schedule.jittered),
           }),
         ),
       )
@@ -665,13 +665,13 @@ export const layer = (options?: Options) =>
       const get = (): Effect.Effect<readonly Snapshot[]> => cachedGet
 
       const refresh = Effect.fn("ModelsDev.refresh")(function* (force = false) {
-        yield* lock
+        return yield* lock
           .withPermit(
             Effect.gen(function* () {
               const stored = Option.getOrUndefined(
                 Schema.decodeUnknownOption(CacheMeta)((yield* kv.get(metaKey)) ?? (yield* kv.get(key))),
               )
-              if (!force && stored && Date.now() - stored.updatedAt < Duration.toMillis(ttl)) return
+              if (!force && stored && Date.now() - stored.updatedAt < Duration.toMillis(ttl)) return true
               const response = yield* fetchApi(force ? undefined : stored?.etag).pipe(
                 Effect.catchIf(
                   (error) => HttpClientError.isHttpClientError(error) && error.response?.status === 304,
@@ -684,18 +684,19 @@ export const layer = (options?: Options) =>
               // provider/model update listeners stay quiet.
               if (!force && stored && (!response || stored.digest === digest)) {
                 yield* writeMeta(Date.now(), stored.digest, response?.etag ?? stored.etag)
-                return
+                return true
               }
-              if (!response) return
+              if (!response) return true
               yield* decodeCatalog(response.text)
               yield* writeCache(response.text, response.etag, digest)
               yield* invalidate
               yield* bus.publish(ModelsDev.Event.Refreshed, {}, { global: true })
+              return true
             }),
           )
           .pipe(
             Effect.tapCause((cause) => Effect.logError("Failed to fetch models.dev", { cause: cause })),
-            Effect.ignore,
+            Effect.catchCause(() => Effect.succeed(false)),
           )
       })
 

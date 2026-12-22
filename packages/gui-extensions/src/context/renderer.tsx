@@ -1,10 +1,17 @@
 import { lazy, onCleanup, Show, Suspense } from "solid-js"
-import { onIdle, Panel, Slot, usePanel, type PanelTab, type Setup } from "../sdk"
+import { onIdle, Panel, Slot, Style, usePanel, type PanelTab, type Setup } from "../sdk"
 import type definition from "./index"
 import { SessionContextUsage } from "./indicator"
 
 const setup: Setup<typeof definition> = (ctx) => {
-  const SessionContextTab = lazy(() => import("./tab"))
+  const SessionContextTab = lazy(() =>
+    Promise.all([import("./tab"), import("./tab.css?inline")]).then(([tab, css]) => {
+      ctx.add(Style, css.default)
+
+      return tab
+    }),
+  )
+
   // Compile the tab while the app idles, so the first open renders at once.
   onCleanup(onIdle(() => void SessionContextTab.preload()))
 

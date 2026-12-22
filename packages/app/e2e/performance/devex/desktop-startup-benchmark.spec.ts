@@ -7,7 +7,7 @@ import {
 } from "./desktop-startup"
 
 benchmark.describe("devex: desktop startup", () => {
-  benchmark("opens a cold desktop on Home", async ({ report }, testInfo) => {
+  benchmark("opens a cold desktop on the app shell", async ({ report }, testInfo) => {
     benchmark.setTimeout(15 * 60_000)
     const runs = Number(process.env.DESKTOP_STARTUP_RUNS ?? 5)
 

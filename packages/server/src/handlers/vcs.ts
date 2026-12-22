@@ -7,7 +7,7 @@ import { Location } from "@elhadry/core/location"
 import { LocationServiceMap } from "@elhadry/core/location-services"
 import { ConflictError, InvalidRequestError, ServiceUnavailableError } from "@elhadry/protocol/errors"
 import { VcsInitNotSupportedError } from "@elhadry/protocol/groups/vcs"
-import { Effect } from "effect"
+import { Cause, Effect } from "effect"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { Api } from "../api"
 import { response } from "../location"
@@ -101,6 +101,24 @@ export const VcsHandler = HttpApiBuilder.group(Api, "server.vcs", (handlers) =>
               .pipe(Effect.mapError((error) => new ServiceUnavailableError({ service: "vcs", message: error.message })))
           }),
         ),
+      )
+      .handle("vcs.revert", (ctx) =>
+        Effect.gen(function* () {
+          const vcs = yield* Vcs.Service
+          yield* vcs.revert(ctx.payload).pipe(
+            Effect.catchCause((cause) =>
+              Cause.hasInterrupts(cause)
+                ? Effect.failCause(cause).pipe(Effect.orDie)
+                : Effect.fail(
+                    new InvalidRequestError({
+                      message: Cause.squash(cause) instanceof Error ? Cause.squash(cause).message : "Unable to revert changes",
+                      field: "files",
+                    }),
+                  ),
+            ),
+          )
+          return HttpApiSchema.NoContent.make()
+        }),
       )
   }),
 )

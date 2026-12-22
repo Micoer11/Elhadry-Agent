@@ -3,9 +3,6 @@ import { seed, sessionHref, type SeedInput } from "../utils/app"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
 import { fileNode } from "../utils/workspace"
 
-// The source and target sessions; the child session is not a home row.
-const rows = 2
-
 async function openStress(page: Page, extra: SeedInput = {}) {
   await seed(page, {
     locale: "en",
@@ -193,7 +190,7 @@ for (const position of ["top", "bottom"] as const) {
     await expect(picker).toHaveText("Session")
     await expect(terminal).toHaveCount(0)
 
-    // The view resets to Session whenever the routed session changes, including through Home.
+    // The view resets to Session whenever the routed session changes through the tabs drawer.
     const trigger = page.locator('[data-slot="mobile-tabs-trigger"]')
 
     const openTabs = async () => {
@@ -223,11 +220,7 @@ for (const position of ["top", "bottom"] as const) {
     await more.click()
     await views.getByRole("button", { name: "Files", exact: true }).click()
     await expect(picker).toHaveText("More...")
-    await openTabs()
-    await drawer.getByRole("button", { name: "Home", exact: true }).click()
-    await expect(page).toHaveURL("/")
-    await expect(drawer).toBeHidden()
-    await openTab(fixture.expected.sourceTitle)
+    await openTab(fixture.expected.targetTitle)
     await expect(picker).toHaveText("Session")
 
     await page.setViewportSize({ width: 1280, height: 900 })
@@ -331,39 +324,29 @@ test.describe("touch", () => {
   test.beforeEach(async ({ page }) => {
     await mockStressTimeline(page)
     await openStress(page)
-    await page.goto("/")
-    await expect(page.locator('[data-component="home-session-row"]')).toHaveCount(rows)
+    await page.goto(sessionHref(fixture.targetID))
+    await expect(page.locator('[data-slot="mobile-tabs-trigger"]')).toContainText(fixture.expected.targetTitle)
   })
 
-  test("mobile project selection and drawer navigation preserve session identity", async ({ page }) => {
-    const projects = page.getByRole("button", { name: "Projects", exact: true })
-    await projects.click()
-    const picker = page.getByRole("dialog", { name: "Projects", exact: true })
-    await expect(picker.getByRole("button", { name: "All projects", exact: true })).toBeVisible()
-    await picker.getByRole("button", { name: new RegExp(` ${fixture.project.name}$`) }).click()
-    await expect(picker).toBeHidden()
-    await expect(projects).toContainText(fixture.project.name)
-
+  test("mobile drawer navigation preserves session identity", async ({ page }) => {
     const trigger = page.locator('[data-slot="mobile-tabs-trigger"]')
     const drawer = page.locator('[data-slot="mobile-tabs-drawer"]')
     await trigger.click()
     await expect(trigger).toHaveAttribute("aria-expanded", "true")
     await expect(drawer.locator('[data-slot="tab-project"]')).toHaveCount(0)
     const settings = drawer.getByRole("button", { name: "Settings", exact: true })
-    const help = drawer.getByRole("button", { name: "Help", exact: true })
     await expect(settings).toBeVisible()
-    await expect(help).toBeVisible()
-    expect((await settings.boundingBox())?.width).toBeGreaterThan((await help.boundingBox())?.width ?? 0)
+    await expect(drawer.getByRole("button", { name: "Help", exact: true })).toHaveCount(0)
 
     await drawer.locator('[data-slot="tab-link"]').filter({ hasText: fixture.expected.sourceTitle }).click()
     await expect(page).toHaveURL(new RegExp(`/session/${fixture.sourceID}$`))
     await expect(drawer).toBeHidden()
     await expect(trigger).toContainText(fixture.expected.sourceTitle)
     await trigger.click()
-    await drawer.getByRole("button", { name: "Home", exact: true }).click()
-    await expect(page).toHaveURL("/")
+    await expect(settings).toBeVisible()
+    await page.keyboard.press("Escape")
     await expect(drawer).toBeHidden()
-    await expect(page.locator('[data-component="home-session-row"]')).toHaveCount(rows)
+    await expect(trigger).toContainText(fixture.expected.sourceTitle)
   })
 
   test("mobile settings section menu stays above a full-width panel", async ({ page }) => {
@@ -398,9 +381,9 @@ test.describe("touch", () => {
       .toBe(true)
     await expect.poll(async () => (await panel.boundingBox())?.width ?? 0).toBeGreaterThan(350)
     await settings.getByRole("button", { name: "Back to app", exact: true }).click()
-    await expect(page).toHaveURL("/")
+    await expect(page).toHaveURL(new RegExp(`/session/${fixture.targetID}$`))
     await expect(settings).toBeHidden()
-    await expect(page.locator('[data-component="home-session-row"]')).toHaveCount(rows)
+    await expect(page.locator('[data-slot="mobile-tabs-trigger"]')).toContainText(fixture.expected.targetTitle)
   })
 
   test.describe("tab drawer", () => {
@@ -435,9 +418,9 @@ test.describe("touch", () => {
     test("dismisses a touch context menu by tapping outside", async ({ page }) => {
       const drawer = page.locator('[data-slot="mobile-tabs-drawer"]')
       const tab = drawer.locator('[data-slot="tab-link"]').filter({ hasText: fixture.expected.sourceTitle })
-      const homeBox = await drawer.getByRole("button", { name: "Home", exact: true }).boundingBox()
+      const settingsBox = await drawer.getByRole("button", { name: "Settings", exact: true }).boundingBox()
       const box = await tab.boundingBox()
-      expect(homeBox).not.toBeNull()
+      expect(settingsBox).not.toBeNull()
       expect(box).not.toBeNull()
       const point = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }
       const touch = { pointerType: "touch", pointerId: 1, isPrimary: true, clientX: point.x, clientY: point.y }
@@ -448,7 +431,10 @@ test.describe("touch", () => {
       await expect(drawer).toBeVisible()
       await tab.filter({ visible: true }).dispatchEvent("pointerup", touch)
 
-      await page.touchscreen.tap(homeBox!.x + homeBox!.width / 2, homeBox!.y + homeBox!.height / 2)
+      await page.touchscreen.tap(
+        settingsBox!.x + settingsBox!.width / 2,
+        settingsBox!.y + settingsBox!.height / 2,
+      )
       await expect(rename).toBeHidden()
       await expect(drawer).toBeVisible()
     })

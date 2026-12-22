@@ -66,11 +66,25 @@ export type ServerConnectOperation<E = never> = (input: ServerConnectInput) => E
 export type ServerPasswordOutput = { readonly password: string }
 export type ServerPasswordOperation<E = never> = () => Effect.Effect<ServerPasswordOutput, E>
 
+export type ServerPreferencesOutput = { readonly locale?: string | undefined; readonly updated_at?: number | undefined }
+export type ServerPreferencesOperation<E = never> = () => Effect.Effect<ServerPreferencesOutput, E>
+
+export type ServerSavePreferencesInput = { readonly locale?: string | undefined }
+export type ServerSavePreferencesOutput = {
+  readonly locale?: string | undefined
+  readonly updated_at?: number | undefined
+}
+export type ServerSavePreferencesOperation<E = never> = (
+  input?: ServerSavePreferencesInput,
+) => Effect.Effect<ServerSavePreferencesOutput, E>
+
 export interface ServerApi<E = never> {
   readonly info: ServerInfoOperation<E>
   readonly pair: ServerPairOperation<E>
   readonly connect: ServerConnectOperation<E>
   readonly password: ServerPasswordOperation<E>
+  readonly preferences: ServerPreferencesOperation<E>
+  readonly savePreferences: ServerSavePreferencesOperation<E>
 }
 
 export type LocationGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
@@ -853,6 +867,7 @@ export type ExperimentalSessionLogOutput =
             readonly sessionID: Session.ID
             readonly messageID: SessionMessage.ID
             readonly indexes: ReadonlyArray<number>
+            readonly references?: ReadonlyArray<number> | undefined
           }
         }
       | {
@@ -1498,6 +1513,7 @@ export type MessageFilesRemoveInput = {
   readonly sessionID: Session.ID
   readonly messageID: SessionMessage.ID
   readonly indexes: ReadonlyArray<number>
+  readonly references?: ReadonlyArray<number> | undefined
 }
 export type MessageFilesRemoveOutput = void
 export type MessageFilesRemoveOperation<E = never> = (
@@ -1521,9 +1537,17 @@ export type ModelDefaultInput = { readonly location?: { readonly directory?: str
 export type ModelDefaultOutput = { readonly location: Location.PublicRef; readonly data: Model.Info | undefined }
 export type ModelDefaultOperation<E = never> = (input?: ModelDefaultInput) => Effect.Effect<ModelDefaultOutput, E>
 
+export type ModelRefreshInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
+export type ModelRefreshOutput = {
+  readonly location: Location.PublicRef
+  readonly data: { readonly refreshed: boolean }
+}
+export type ModelRefreshOperation<E = never> = (input?: ModelRefreshInput) => Effect.Effect<ModelRefreshOutput, E>
+
 export interface ModelApi<E = never> {
   readonly list: ModelListOperation<E>
   readonly default: ModelDefaultOperation<E>
+  readonly refresh: ModelRefreshOperation<E>
 }
 
 export type ExperimentalGenerateTextInput = { readonly prompt: string; readonly model?: Model.Ref | undefined }
@@ -2079,12 +2103,24 @@ export interface FileApi<E = never> {
   readonly list: FileListOperation<E>
   readonly find: FileFindOperation<E>
 
+  /** @deprecated Use `client.experimental.file.mkdir`. Removed in the next minor. */
+  readonly mkdir: ExperimentalFileMkdirOperation<E>
+
   /** @deprecated Use `client.experimental.file.watch`. Removed in the next minor. */
   readonly watch: ExperimentalFileWatchOperation<E>
 
   /** @deprecated Use `client.experimental.file.unwatch`. Removed in the next minor. */
   readonly unwatch: ExperimentalFileUnwatchOperation<E>
 }
+
+export type ExperimentalFileMkdirInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly path: string
+}
+export type ExperimentalFileMkdirOutput = { readonly location: Location.PublicRef; readonly data: FileSystem.Write }
+export type ExperimentalFileMkdirOperation<E = never> = (
+  input: ExperimentalFileMkdirInput,
+) => Effect.Effect<ExperimentalFileMkdirOutput, E>
 
 export type ExperimentalFileWatchInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -2107,6 +2143,7 @@ export type ExperimentalFileUnwatchOperation<E = never> = (
 ) => Effect.Effect<ExperimentalFileUnwatchOutput, E>
 
 export interface ExperimentalFileApi<E = never> {
+  readonly mkdir: ExperimentalFileMkdirOperation<E>
   readonly watch: ExperimentalFileWatchOperation<E>
   readonly unwatch: ExperimentalFileUnwatchOperation<E>
 }
@@ -2867,6 +2904,13 @@ export type VcsDiffInput = {
 export type VcsDiffOutput = { readonly location: Location.PublicRef; readonly data: ReadonlyArray<FileDiff.Info> }
 export type VcsDiffOperation<E = never> = (input: VcsDiffInput) => Effect.Effect<VcsDiffOutput, E>
 
+export type VcsRevertInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly files?: ReadonlyArray<string> | undefined
+}
+export type VcsRevertOutput = void
+export type VcsRevertOperation<E = never> = (input?: VcsRevertInput) => Effect.Effect<VcsRevertOutput, E>
+
 export interface VcsApi<E = never> {
   readonly init: VcsInitOperation<E>
   readonly get: VcsGetOperation<E>
@@ -2874,6 +2918,7 @@ export interface VcsApi<E = never> {
   readonly status: VcsStatusOperation<E>
   readonly branch: { readonly list: VcsBranchListOperation<E> }
   readonly diff: VcsDiffOperation<E>
+  readonly revert: VcsRevertOperation<E>
 }
 
 export type DebugHeapDumpInput = { readonly directory?: string | undefined }
@@ -3213,6 +3258,15 @@ export type McpClientTokenOutput = ExperimentalMcpClientTokenOutput
 
 /** @deprecated Use `ExperimentalMcpClientTokenOperation`. Removed in the next minor. */
 export type McpClientTokenOperation<E = never> = ExperimentalMcpClientTokenOperation<E>
+
+/** @deprecated Use `ExperimentalFileMkdirInput`. Removed in the next minor. */
+export type FileMkdirInput = ExperimentalFileMkdirInput
+
+/** @deprecated Use `ExperimentalFileMkdirOutput`. Removed in the next minor. */
+export type FileMkdirOutput = ExperimentalFileMkdirOutput
+
+/** @deprecated Use `ExperimentalFileMkdirOperation`. Removed in the next minor. */
+export type FileMkdirOperation<E = never> = ExperimentalFileMkdirOperation<E>
 
 /** @deprecated Use `ExperimentalFileWatchInput`. Removed in the next minor. */
 export type FileWatchInput = ExperimentalFileWatchInput

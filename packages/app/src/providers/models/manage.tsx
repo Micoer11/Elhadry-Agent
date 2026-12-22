@@ -3,7 +3,7 @@ import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@elhadry/ui/
 import { Switch } from "@elhadry/ui/switch"
 import { TextInput } from "@elhadry/ui/text-input"
 import { useFilteredList } from "@elhadry/ui/hooks"
-import { createMemo, For, Show, type Component } from "solid-js"
+import { createMemo, createSignal, For, Show, type Component } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLocal } from "@/providers/models/selection"
 import { popularProviders } from "@/providers/catalog/providers"
@@ -14,6 +14,7 @@ import { decode64 } from "@/runtime/persistence/base64"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
+import { showToast } from "@/shell/notifications/toast"
 import "@/settings/settings.css"
 
 type ModelItem = ReturnType<ReturnType<typeof useLocal>["model"]["list"]>[number]
@@ -22,11 +23,27 @@ export const DialogManageModels: Component = () => {
   const local = useLocal()
   const language = useLanguage()
   const dialog = useDialog()
-  const [store, setStore] = createStore<{ collapsed: Record<string, boolean> }>({ collapsed: {} })
+  const [store, setStore] = createStore<{ expanded: Record<string, boolean> }>({ expanded: {} })
+  const [refreshing, setRefreshing] = createSignal(false)
   const directory = () => decode64(local.slug())
 
   const handleConnectProvider = () => {
     void dialog.show(() => <DialogConnectProvider directory={directory()} />)
+  }
+
+  const handleRefreshModels = async () => {
+    if (refreshing()) return
+    setRefreshing(true)
+
+    try {
+      const refreshed = await local.model.refreshCatalog()
+
+      if (!refreshed) showToast({ title: language.t("dialog.model.manage.refreshFailed"), variant: "error" })
+    } catch {
+      showToast({ title: language.t("dialog.model.manage.refreshFailed"), variant: "error" })
+    } finally {
+      setRefreshing(false)
+    }
   }
 
   const providerList = (providerID: string) => local.model.list().filter((x) => x.provider.id === providerID)
@@ -68,7 +85,7 @@ export const DialogManageModels: Component = () => {
 
   const managed = createMemo(() => consoleModelGroup(local.model.list()))
   const searching = () => list.filter().length > 0
-  const expanded = (key: string) => searching() || !store.collapsed[key]
+  const expanded = (key: string) => searching() || store.expanded[key] === true
 
   function ModelRows(props: { items: ModelItem[] }) {
     return (
@@ -99,9 +116,21 @@ export const DialogManageModels: Component = () => {
           title={language.t("dialog.model.manage")}
           description={language.t("dialog.model.manage.description")}
         />
-        <Button variant="neutral" icon="plus" onClick={handleConnectProvider}>
-          {language.t("command.provider.connect")}
-        </Button>
+        <div class="flex items-center gap-2">
+          <Button
+            variant="neutral"
+            icon="refresh"
+            disabled={refreshing()}
+            onClick={() => void handleRefreshModels()}
+          >
+            {refreshing()
+              ? language.t("dialog.model.manage.refreshing")
+              : language.t("dialog.model.manage.refresh")}
+          </Button>
+          <Button variant="neutral" icon="plus" onClick={handleConnectProvider}>
+            {language.t("command.provider.connect")}
+          </Button>
+        </div>
       </DialogHeader>
       <DialogBody class="flex min-h-0 flex-1 flex-col">
         <div class="px-4 pt-px pb-3">
@@ -151,7 +180,7 @@ export const DialogManageModels: Component = () => {
                   managed={managed()}
                   expanded={expanded}
                   disabled={searching()}
-                  onExpandedChange={(key, value) => setStore("collapsed", key, !value)}
+                  onExpandedChange={(key, value) => setStore("expanded", key, value)}
                   onSetVisibility={setProviderVisibility}
                   action={(group) => (
                     <Switch

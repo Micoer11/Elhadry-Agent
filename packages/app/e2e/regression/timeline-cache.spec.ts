@@ -5,6 +5,7 @@ import { expected, messages } from "../utils/markdown-sessions"
 import { expectPath, seed, sessionHref, type SeedInput } from "../utils/app"
 import type { MockServerConfig } from "../utils/mock-server"
 import { fixture, installTimelineSettings, mockStressTimeline } from "../utils/session-fixture"
+import { sidebarProjectsStorage, sidebarSessionRow } from "../utils/workspace"
 
 test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" })
 
@@ -442,16 +443,23 @@ function placeholderHistory(id: string) {
 }
 
 function tab(page: Page, sessionID: string) {
-  return page.locator(`[data-titlebar-tab-link][href="${sessionHref(sessionID)}"]`)
+  const title = sessionID === fixture.sourceID ? fixture.expected.sourceTitle : fixture.expected.targetTitle
+
+  return sidebarSessionRow(page, title)
 }
 
-// The source and target sessions open as titlebar tabs of one expanded project.
+// The source and target sessions open in the expanded sidebar project.
 async function openTabs(page: Page, input: Partial<MockServerConfig>, extra: SeedInput = {}) {
   const mock = await mockStressTimeline(page, input)
+  const expanded = sidebarProjectsStorage([fixture.directory])["elhadry.window.browser.dat:sidebar-projects"]
   await seed(page, {
     projects: { local: [{ worktree: fixture.directory, expanded: true }] },
     lastProject: { local: fixture.directory },
     tabs: [fixture.sourceID, fixture.targetID],
+    storage: {
+      "elhadry.window.browser.dat:sidebar-projects": expanded,
+      "opencode.window.browser.dat:sidebar-projects": expanded,
+    },
     ...extra,
   })
 

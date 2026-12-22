@@ -54,6 +54,13 @@ it.live("authenticates API requests behind the frontend transform while allowing
     expect(status.headers.get("access-control-allow-origin")).toBe("http://localhost:3000")
     expect(yield* Effect.promise(() => status.json())).toMatchObject({ version: "test-version" })
 
+    // Opening the local address works without a password.
+    const local = yield* Effect.promise(() =>
+      fetch(new URL("/api/info", HttpServer.formatAddress(server.address))),
+    )
+    expect(local.status).toBe(200)
+    expect(yield* Effect.promise(() => local.json())).toMatchObject({ version: "test-version" })
+
     yield* Effect.forEach(
       ["http://192.168.1.10:3001", "https://example.com", "https://untrusted.example.com"],
       (origin) =>
@@ -82,7 +89,9 @@ it.live("authenticates API requests behind the frontend transform while allowing
           yield* Effect.promise(() => status.arrayBuffer())
 
           const denied = yield* Effect.promise(() =>
-            fetch(new URL("/api/info", HttpServer.formatAddress(server.address)), { headers: { origin } }),
+            fetch(new URL("/api/info", HttpServer.formatAddress(server.address)), {
+              headers: { origin, host: "remote.example:4096" },
+            }),
           )
           expect(denied.status).toBe(401)
           expect(denied.headers.get("access-control-allow-origin")).toBe(allowed)
@@ -126,7 +135,11 @@ it.live("authenticates API requests behind the frontend transform while allowing
 
     yield* Effect.forEach(["/api", "/api/missing", "/openapi.json"], (pathname) =>
       Effect.gen(function* () {
-        const response = yield* Effect.promise(() => fetch(new URL(pathname, HttpServer.formatAddress(server.address))))
+        const response = yield* Effect.promise(() =>
+          fetch(new URL(pathname, HttpServer.formatAddress(server.address)), {
+            headers: { host: "remote.example:4096" },
+          }),
+        )
         expect(response.status).toBe(401)
         expect(yield* Effect.promise(() => response.json())).toEqual({
           _tag: "UnauthorizedError",
@@ -177,8 +190,16 @@ it.live("pairing links sign in browsers with a cookie and API clients with a tok
       database: { path: ":memory:" },
     })
     const base = HttpServer.formatAddress(server.address)
+    // Pairing and session checks belong to clients reaching the server from another machine.
+    const host = `remote.example:${new URL(base).port}`
     const request = (pathname: string, init?: RequestInit) =>
-      Effect.promise(() => fetch(new URL(pathname, base), { redirect: "manual", ...init }))
+      Effect.promise(() =>
+        fetch(new URL(pathname, base), {
+          redirect: "manual",
+          ...init,
+          headers: { host, ...(init?.headers as Record<string, string> | undefined) },
+        }),
+      )
     const pair = Effect.gen(function* () {
       const response = yield* request("/api/pair", {
         method: "POST",
@@ -196,13 +217,17 @@ it.live("pairing links sign in browsers with a cookie and API clients with a tok
     expect(fetched.status).toBe(401)
     expect(fetched.headers.get("www-authenticate")).toBeNull()
 
+    // The local address is open on the machine that runs the server.
+    expect((yield* Effect.promise(() => fetch(new URL("/api/info", base)))).status).toBe(200)
+
     const browser = yield* pair
     expect(browser.expires_in).toBe(300)
     const redirect = yield* request(`/auth/connect/${browser.code}`, { headers: { accept: "text/html" } })
     expect(redirect.status).toBe(302)
     expect(redirect.headers.get("location")).toBe("/")
     const setCookie = redirect.headers.get("set-cookie") ?? ""
-    expect(setCookie).toContain(`elhadry_session_${new URL(base).port}=`)
+    const port = new URL(base).port
+    expect(setCookie).toContain(`elhadry_session_${port}=`)
     expect(setCookie).toContain("HttpOnly")
     expect(setCookie).toContain("SameSite=Lax")
     const cookie = setCookie.split(";")[0]
@@ -212,7 +237,7 @@ it.live("pairing links sign in browsers with a cookie and API clients with a tok
     expect(yield* Effect.promise(() => reused.text())).toContain("elhadry pair")
 
     expect((yield* request("/api/info", { headers: { cookie } })).status).toBe(200)
-    expect((yield* request("/api/info", { headers: { cookie, origin: base } })).status).toBe(200)
+    expect((yield* request("/api/info", { headers: { cookie, origin: `http://${host}` } })).status).toBe(200)
     expect((yield* request("/api/info", { headers: { cookie, origin: "http://127.0.0.1:1" } })).status).toBe(401)
     expect((yield* request("/api/info", { headers: { cookie: `${cookie}x` } })).status).toBe(401)
 

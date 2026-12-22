@@ -7,5 +7,6 @@ export const popularProviders = [
   "google",
   "openrouter",
   "nous",
+  "deepseek-account",
   "vercel",
 ]

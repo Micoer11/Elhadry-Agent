@@ -11,8 +11,8 @@ import { FileDiff } from "@elhadry/schema/file-diff"
 import { Base, BranchList, FileStatus, Info, Mode } from "@elhadry/schema/vcs"
 import { AppProcess } from "@elhadry/util/process"
 import { Location } from "../../location.js"
-import type { Adapter, BranchOptions, DiffOptions, Untracked } from "../../vcs.js"
-import { DiffError } from "../../vcs.js"
+import { DiffError, RevertError } from "../../vcs.js"
+import type { Adapter, BranchOptions, DiffOptions, RevertOptions, Untracked } from "../../vcs.js"
 import { gitExecutable } from "../../util/git-executable.js"
 import {
   chunksByFile,
@@ -54,6 +54,7 @@ export const Plugin = define({
         status: () => adapter.status(),
         diff: (input) =>
           adapter.diff(input.mode, { context: input.context, base: input.base, untracked: input.untracked }),
+        revert: (input) => adapter.revert({ files: input.files }),
       })
     })
   }),
@@ -131,8 +132,76 @@ function make(proc: AppProcess.Interface, input: { directory: string; worktree: 
       }
       return yield* diffAgainstRef(ctx, ref, { ...options, target: mode === "committed" ? "HEAD" : undefined })
     }),
+    revert: Effect.fn("VcsGit.revert")(function* (options?: RevertOptions) {
+      const status = yield* statusItems(ctx, "files")
+      const changed = new Map(status.list.map((item) => [item.file, item] as const))
+      const requested = options?.files
+      let selected: Item[]
+
+      if (requested === undefined) {
+        selected = status.list
+      } else {
+        if (requested.length === 0) return yield* new RevertError({ message: "Choose at least one changed file" })
+        const seen = new Set<string>()
+        selected = []
+        for (const file of requested) {
+          if (!validPath(file)) return yield* new RevertError({ message: `Invalid file path: ${file}` })
+          if (seen.has(file)) continue
+          seen.add(file)
+          const item = changed.get(file)
+          if (!item) return yield* new RevertError({ message: `No uncommitted changes to revert for ${file}` })
+          selected.push(item)
+        }
+      }
+
+      if (selected.length === 0) return
+      if (!(yield* ctx.git.hasHead(ctx.worktree))) {
+        return yield* new RevertError({ message: "Cannot revert changes before the first commit" })
+      }
+
+      const untracked = selected.filter((item) => item.code === "??").map((item) => item.file)
+      const tracked = selected.filter((item) => item.code !== "??").map((item) => item.file)
+
+      for (let index = 0; index < tracked.length; index += 200) {
+        yield* ctx.git.restore(ctx.worktree, tracked.slice(index, index + 200))
+      }
+
+      if (untracked.length > 0) {
+        const root = path.resolve(ctx.worktree)
+        yield* Effect.tryPromise({
+          try: async () => {
+            for (const file of untracked) {
+              const target = path.resolve(root, file)
+              if (!target.startsWith(`${root}${path.sep}`)) throw new Error(`Invalid file path: ${file}`)
+              await fs.rm(target, { force: true })
+              let parent = path.dirname(target)
+              while (parent !== root && parent.startsWith(`${root}${path.sep}`)) {
+                try {
+                  await fs.rmdir(parent)
+                } catch {
+                  break
+                }
+                parent = path.dirname(parent)
+              }
+            }
+          },
+          catch: (error) =>
+            new RevertError({
+              message: error instanceof Error ? error.message : "Unable to remove untracked files",
+            }),
+        })
+      }
+    }),
   } satisfies Adapter
 }
+
+/** Git reports repository-root-relative paths; only plain relative paths are safe to pass back. */
+const validPath = (file: string) =>
+  !!file &&
+  !file.includes("\0") &&
+  !file.startsWith("/") &&
+  !/^[a-zA-Z]:/.test(file) &&
+  !file.split("/").some((part) => part === "" || part === "." || part === "..")
 
 type Kind = FileStatus["status"]
 
@@ -524,6 +593,28 @@ function makeGit(proc: AppProcess.Interface, env?: Record<string, string>) {
     return { text: result.text(), truncated: result.truncated } satisfies Patch
   })
 
+  const restore = Effect.fn("VcsGit.restore")(function* (cwd: string, files: readonly string[]) {
+    if (files.length === 0) return
+    const result = yield* run(
+      [
+        "--literal-pathspecs",
+        "restore",
+        "--source=HEAD",
+        "--staged",
+        "--worktree",
+        "--",
+        ...files,
+      ],
+      { cwd },
+    )
+    if (result.exitCode !== 0) {
+      const message = result.text().trim()
+      return yield* new RevertError({
+        message: message ? `Git could not revert the selected files: ${message}` : "Git could not revert the selected files",
+      })
+    }
+  })
+
   return {
     branch,
     branches,
@@ -541,6 +632,7 @@ function makeGit(proc: AppProcess.Interface, env?: Record<string, string>) {
     intentToAdd,
     worktreeStats,
     worktreePatch,
+    restore,
   }
 }
 

@@ -24,6 +24,10 @@ export interface VcsDiffInput extends VcsScope {
   readonly untracked?: Vcs.Untracked
 }
 
+export interface VcsRevertInput extends VcsScope {
+  readonly files?: readonly string[]
+}
+
 export interface VcsDefinition {
   readonly id: string
   readonly name: string
@@ -33,6 +37,7 @@ export interface VcsDefinition {
   readonly branches: (input: VcsBranchesInput) => Effect.Effect<Vcs.BranchList, unknown>
   readonly status: (input: VcsScope) => Effect.Effect<readonly Vcs.FileStatus[], unknown>
   readonly diff: (input: VcsDiffInput) => Effect.Effect<readonly FileDiff.Info[], unknown>
+  readonly revert?: (input: VcsRevertInput) => Effect.Effect<void, unknown>
 }
 
 export interface VcsDomain extends Omit<VcsApi<unknown>, "init"> {

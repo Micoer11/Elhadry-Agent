@@ -7,6 +7,7 @@ import type { DirectoryPickerOptions, FilePickerOptions, SaveFilePickerOptions }
 import { scoped } from "../native/logging"
 import { nativeT } from "../native/translations"
 import { assertAttachmentBudget, createPickedFileAuthorizations, readAttachment } from "./attachment-picker"
+import { createDictation } from "./dictation"
 import { resolveExternalURL, resolveLocalFilePath } from "./external-url"
 
 export type Interface = ReturnType<typeof make>
@@ -18,8 +19,11 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
+    const files = make(fs, path)
 
-    return Service.of(make(fs, path))
+    yield* Effect.addFinalizer(() => Effect.sync(() => files.dispose()))
+
+    return Service.of(files)
   }),
 )
 
@@ -28,7 +32,10 @@ function make(fs: FileSystem.FileSystem, path: Path.Path) {
     readAttachment(file, maxBytes).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
   )
 
+  const dictation = createDictation()
+
   return {
+    dispose: () => dictation.dispose(),
     openDirectoryPicker: Effect.fn("DesktopFiles.openDirectoryPicker")(function* (options?: DirectoryPickerOptions) {
       const result = yield* Effect.promise(() =>
         dialog.showOpenDialog({
@@ -149,6 +156,12 @@ function make(fs: FileSystem.FileSystem, path: Path.Path) {
     }),
     writeClipboardText: Effect.fn("DesktopFiles.writeClipboardText")(function* (text: string) {
       yield* Effect.promise(() => clipboard.writeText(text))
+    }),
+    transcribeAudio: Effect.fn("DesktopFiles.transcribeAudio")(function* (audio: Uint8Array, language: string) {
+      return yield* Effect.tryPromise({
+        try: () => dictation.transcribe(audio, language),
+        catch: (cause) => cause,
+      })
     }),
   }
 }

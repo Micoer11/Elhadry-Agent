@@ -1,6 +1,12 @@
 import { createMemo, createResource, createSignal, Show, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import type { FileDiffInfo } from "@elhadry/client/promise"
+import { Button } from "@elhadry/ui/button"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@elhadry/ui/dialog"
+import { Icon } from "@elhadry/ui/icon"
+import { IconButton } from "@elhadry/ui/icon-button"
+import { Loader } from "@elhadry/ui/loader"
+import { Tooltip } from "@elhadry/ui/tooltip"
 import {
   SESSION_REVIEW_V2_SIDEBAR_WIDTH_MAX,
   SESSION_REVIEW_V2_SIDEBAR_WIDTH_MIN,
@@ -45,6 +51,7 @@ type ReviewPanelProps = {
   session: MountedSession
   /** The session screen, whose workspace the panel reads files from. */
   screen: SessionScreen
+  review: ReviewModel
   title?: JSX.Element
   empty?: JSX.Element
   /** Renderable diffs and their change kinds, computed once by the review model. */
@@ -83,6 +90,7 @@ export default function ReviewPanelContent(props: {
     <ReviewPanel
       session={props.session}
       screen={props.review.screen}
+      review={props.review}
       title={<ReviewTitle review={props.review} />}
       empty={<ReviewPanelEmpty review={props.review} />}
       diffs={props.review.renderable()}
@@ -193,9 +201,14 @@ function ReviewPanel(props: ReviewPanelProps) {
         <SessionReviewV2SidebarToggle opened={props.state.sidebar.opened()} onToggle={props.state.sidebar.toggle} />
       }
       toolbarAction={
-        <Show when={openIn()}>
-          {(openIn) => <Dynamic component={openIn().Button} screen={props.screen} session={props.session} />}
-        </Show>
+        <div class="flex items-center gap-1">
+          <Show when={openIn()}>
+            {(openIn) => <Dynamic component={openIn().Button} screen={props.screen} session={props.session} />}
+          </Show>
+          <Show when={props.review.canRevert()}>
+            <ReviewRevertActions review={props.review} activeFile={activeDiff()} />
+          </Show>
+        </div>
       }
       sidebar={
         // Always mounted: the sidebar header hosts the changes-mode dropdown,
@@ -249,6 +262,98 @@ function ReviewPanel(props: ReviewPanelProps) {
         </Show>
       }
     />
+  )
+}
+
+/** Revert actions for the review toolbar: the active file, and every changed file. */
+function ReviewRevertActions(props: { review: ReviewModel; activeFile?: string }) {
+  const ctx = useExtension<typeof Review>()
+
+  const confirm = (files?: ReadonlyArray<string>) => {
+    const list = files ?? props.review.diffs().map((diff) => diff.file)
+
+    if (list.length === 0) return
+    ctx.dialogs.open((dialog) => (
+      <ReviewRevertDialog
+        count={list.length}
+        file={files?.[0]}
+        onClose={dialog.close}
+        onConfirm={() => {
+          dialog.close()
+          void props.review.revert(files)
+        }}
+      />
+    ))
+  }
+
+  return (
+    <div class="flex items-center gap-1">
+      <Show when={props.activeFile}>
+        {(file) => (
+          <Tooltip openDelay={2000} value={ctx.t("revert.file")}>
+            <IconButton
+              icon={
+                <Show when={props.review.revertingFile(file())} fallback={<Icon name="outline-undo" />}>
+                  <Loader />
+                </Show>
+              }
+              size="small"
+              variant="ghost"
+              disabled={props.review.revertBusy()}
+              aria-label={ctx.t("revert.file")}
+              onClick={() => confirm([file()])}
+            />
+          </Tooltip>
+        )}
+      </Show>
+      <Tooltip openDelay={2000} value={ctx.t("revert.all")}>
+        <IconButton
+          icon={
+            <Show when={props.review.revertingAll()} fallback={<Icon name="reset" />}>
+              <Loader />
+            </Show>
+          }
+          size="small"
+          variant="ghost"
+          disabled={props.review.revertBusy()}
+          aria-label={ctx.t("revert.all")}
+          onClick={() => confirm()}
+        />
+      </Tooltip>
+    </div>
+  )
+}
+
+/** Confirms a revert before it discards uncommitted changes. Closing the dialog alone changes nothing. */
+function ReviewRevertDialog(props: {
+  count: number
+  file?: string
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const ctx = useExtension<typeof Review>()
+
+  return (
+    <Dialog>
+      <DialogHeader>
+        <DialogTitle>{ctx.t("revert.title")}</DialogTitle>
+      </DialogHeader>
+      <DialogBody>
+        <p class="text-14-regular text-text-base">
+          {props.file
+            ? ctx.t("revert.fileDescription", { file: props.file })
+            : ctx.t("revert.allDescription", { count: props.count })}
+        </p>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="neutral" autofocus onClick={props.onClose}>
+          {ctx.t("common.cancel")}
+        </Button>
+        <Button variant="danger" onClick={props.onConfirm}>
+          {ctx.t("revert.confirm")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
   )
 }
 

@@ -1,5 +1,5 @@
 import type { SessionUserActions } from "@elhadry/session-ui/message"
-import { getFilename, sameDirectory } from "@elhadry/util/path"
+import { getDirectory, getFilename, sameDirectory } from "@elhadry/util/path"
 import { useDialog } from "@elhadry/ui/context/dialog"
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner } from "@elhadry/ui/scroll-view"
 import { makeEventListener } from "@solid-primitives/event-listener"
@@ -8,11 +8,14 @@ import { createEffect, createMemo, on, onMount, Show, type Accessor } from "soli
 import { Composer } from "@/composer/composer"
 import { useComposerState } from "@/composer/persistence"
 import { createComposerControls } from "@/composer/selection"
+import { createComposerEditorActions } from "@/composer/editor/actions"
 import { setCursorPosition } from "@/composer/editor/dom"
+import { extractPromptContext, extractPromptFromMessage } from "@/composer/prompt"
 import { promptLength } from "@/composer/prompt-parts"
+import { base64Encode } from "@elhadry/util/encode"
 import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
-import { useData } from "@/runtime/server/current"
+import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
 import { useLocal } from "@/providers/models/selection"
@@ -44,6 +47,7 @@ export function createActiveSessionRegion(input: {
   const command = useCommand()
   const data = useData()
   const server = useServerSDK()
+  const serverConnection = useServer()
   const dialog = useDialog()
   const language = useLanguage()
   const local = useLocal()
@@ -105,6 +109,39 @@ export function createActiveSessionRegion(input: {
     void platform.revealPath(path).then((revealed) => {
       if (!revealed) download()
     }, download)
+  }
+
+  const openPath: NonNullable<SessionUserActions["openPath"]> = (path) => {
+    const absolute = path.startsWith("/") || path.startsWith("\\\\") || /^[a-zA-Z]:[\\/]/.test(path)
+
+    if (platform.revealPath && absolute && serverConnection.isLocal) {
+      void platform.revealPath(path).then(
+        (revealed) => {
+          if (!revealed) showToast({ variant: "error", title: language.t("common.requestFailed") })
+        },
+        () => showToast({ variant: "error", title: language.t("common.requestFailed") }),
+      )
+
+      return
+    }
+
+    // Remote servers and browsers cannot reveal a local path, so deliver the bytes as a download instead.
+    const normalized = path.replaceAll("\\", "/")
+
+    const request = absolute
+      ? { path: getFilename(normalized), location: { directory: getDirectory(normalized) } }
+      : { path: normalized, location: { directory: location().directory } }
+
+    void server.api.file.read(request).then((data) => {
+      const url = URL.createObjectURL(new Blob([new Uint8Array(data)], { type: "application/octet-stream" }))
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = getFilename(path) || "attachment"
+      document.body.appendChild(anchor)
+      anchor.click()
+      document.body.removeChild(anchor)
+      URL.revokeObjectURL(url)
+    }, notifyFailed)
   }
 
   const focus = () => {
@@ -188,7 +225,8 @@ export function createActiveSessionRegion(input: {
     setActiveMessage: input.timeline.actions.setActiveMessage,
   })
 
-  const revertMessage: NonNullable<SessionUserActions["revert"]> = ({ messageID }) => revert.to(messageID)
+  const revertMessage: NonNullable<SessionUserActions["revert"]> = ({ messageID, files }) =>
+    revert.to(messageID, { files })
 
   const removeMessage: NonNullable<SessionUserActions["removeMessage"]> = ({ sessionID, messageID }) =>
     server.api.message.remove({ sessionID, messageID }).then(() => undefined, notifyFailed)
@@ -196,11 +234,62 @@ export function createActiveSessionRegion(input: {
   const removeAttachments: NonNullable<SessionUserActions["removeAttachments"]> = ({
     sessionID,
     messageID,
-    indexes,
+    indexes = [],
+    references = [],
   }) =>
     server.api.message.files
-      .remove({ sessionID, messageID, indexes })
+      .remove({ sessionID, messageID, indexes, references })
       .then(() => undefined, notifyFailed)
+
+  const fork: NonNullable<SessionUserActions["fork"]> = ({ sessionID, messageID }) => {
+    const message = data.session.message.get(sessionID, messageID)
+
+    if (message?.type !== "user") return
+
+    const restored = extractPromptFromMessage(message, {
+      directory: location().directory,
+      attachmentName: language.t("common.attachment"),
+    })
+
+    const context = extractPromptContext(message, { directory: location().directory })
+    const dir = base64Encode(location().directory)
+
+    return server.api.session.fork({ sessionID, before: messageID }).then((forked) => {
+      data.session.remember(forked)
+      const target = prompt.capture({ dir, id: forked.id })
+      target.set(restored)
+      target.context.replace([...context.comments, ...context.files])
+      navigate(sessionHref(serverConnection.key, forked.id))
+    }, notifyFailed)
+  }
+
+  const quote: NonNullable<SessionUserActions["quote"]> = ({ text }) => {
+    const value = text.replace(/\r\n?/g, "\n").trim()
+
+    if (!value) return
+
+    const quoted = value
+      .split("\n")
+      .map((line) => (line.trim() ? `> ${line}` : ">"))
+      .join("\n")
+
+    const target = prompt.capture()
+
+    const current = target
+      .current()
+      .map((part) => ("content" in part ? part.content : ""))
+      .join("")
+
+    const prefix = current.trim() ? (current.endsWith("\n") ? "\n" : "\n\n") : ""
+
+    if (target.mode.current() === "shell") target.mode.set("normal")
+    createComposerEditorActions(target.store).addText(`${prefix}${quoted}\n\n`)
+    requestAnimationFrame(() => {
+      if (!promptRef) return
+      promptRef.focus()
+      setCursorPosition(promptRef, target.cursor() ?? promptLength(target.current()))
+    })
+  }
 
   const notifyFailed = () => {
     showToast({ title: language.t("common.requestFailed") })
@@ -302,7 +391,18 @@ export function createActiveSessionRegion(input: {
 
           return removeAttachments
         },
+        get fork() {
+          if (input.session.data.isChild()) return
+
+          return fork
+        },
+        get quote() {
+          if (input.session.data.isChild()) return
+
+          return quote
+        },
         openAttachment,
+        openPath,
       } satisfies SessionUserActions,
     },
     requests: state,

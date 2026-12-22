@@ -32,4 +32,12 @@ export default {
   "open.fileExplorer": "مستكشف الملفات",
   "open.fileManager": "مدير الملفات",
   "command.open": "فتح ملف",
+  "sidebar.context.newFile": "ملف جديد",
+  "sidebar.context.newFolder": "مجلد جديد",
+  "sidebar.context.fileName": "اسم الملف",
+  "sidebar.context.folderName": "اسم المجلد",
+  "sidebar.context.create": "إنشاء",
+  "sidebar.context.nameRequired": "أدخل اسمًا.",
+  "sidebar.context.nameExists": "يوجد ملف أو مجلد بهذا الاسم بالفعل.",
+  "sidebar.context.createFailed": "تعذّر إنشاء الملف أو المجلد.",
 }

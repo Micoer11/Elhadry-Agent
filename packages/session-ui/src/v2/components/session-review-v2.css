@@ -84,6 +84,14 @@
   border-bottom: 1px solid transparent;
 }
 
+[data-component="session-review-v2-sidebar-root"] [data-slot="session-review-v2-sidebar-header-end"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
 [data-component="session-review-v2-sidebar-root"] [data-slot="session-review-v2-sidebar-title"] {
   display: flex;
   align-items: center;

@@ -1,13 +1,55 @@
 .session-summary-popover {
   transform-origin: var(--kb-popover-content-transform-origin);
   animation: menu-v2-in 120ms ease-out;
+  overscroll-behavior: contain;
+}
+
+/* Frameless pill scrollbar, matching the sidebar and settings panels. WebKit pseudo-elements only:
+   combining them with standard scrollbar-width/color makes Chromium fall back to its native frame. */
+.session-summary-popover::-webkit-scrollbar,
+.session-service-menu::-webkit-scrollbar,
+.session-summary-menu[data-component="menu-v2-content"]::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+
+.session-summary-popover::-webkit-scrollbar-track,
+.session-service-menu::-webkit-scrollbar-track,
+.session-summary-menu[data-component="menu-v2-content"]::-webkit-scrollbar-track {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.session-summary-popover::-webkit-scrollbar-thumb,
+.session-service-menu::-webkit-scrollbar-thumb,
+.session-summary-menu[data-component="menu-v2-content"]::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--v2-border-border-muted) 72%, transparent);
+  background-clip: content-box;
+}
+
+.session-summary-popover::-webkit-scrollbar-button,
+.session-service-menu::-webkit-scrollbar-button,
+.session-summary-menu[data-component="menu-v2-content"]::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.session-summary-popover::-webkit-scrollbar-corner,
+.session-service-menu::-webkit-scrollbar-corner,
+.session-summary-menu[data-component="menu-v2-content"]::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 [data-component="session-summary-panel"] {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 280px;
+  gap: 10px;
+  width: 296px;
   max-width: calc(100vw - 32px);
 
   &[data-mobile] {
@@ -19,14 +61,18 @@
 .session-summary-card {
   position: relative;
   z-index: 1;
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--v2-background-bg-base);
-  box-shadow: var(--v2-elevation-raised);
+  padding: 6px;
+  border: 1px solid color-mix(in oklab, var(--v2-border-border-muted) 82%, transparent);
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--v2-background-bg-layer-01) 94%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 5%, transparent),
+    var(--v2-elevation-floating);
+  backdrop-filter: blur(18px);
 }
 
 [data-color-scheme="dark"] .session-summary-card {
-  background: var(--v2-background-bg-layer-01);
+  background: color-mix(in oklab, var(--v2-background-bg-layer-01) 94%, transparent);
 }
 
 .session-summary-card,
@@ -36,17 +82,23 @@
   gap: 2px;
 }
 
+.session-summary-rows {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in oklab, var(--v2-border-border-muted) 56%, transparent);
+}
+
 .session-summary-row,
 .session-service-row,
 .session-service-config,
 [data-component="switch"].session-mcp-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   width: 100%;
-  min-height: 32px;
-  padding: 4px 12px;
-  border-radius: 4px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 10px;
   color: var(--v2-text-text-base);
   font-size: 13px;
   font-weight: 440;
@@ -56,16 +108,25 @@
 
 .session-summary-card .session-summary-row {
   /* Keep copy out of the trailing indicator column, including rows without an indicator. */
-  padding-inline-end: 36px;
+  padding-inline-end: 34px;
 }
 
 .session-summary-card .session-summary-row:has(> .session-summary-menu-indicator) {
-  /* Align trailing 16px indicators with the move row's 20px dismiss button. */
+  /* Align trailing 16px indicators with the move row's dismiss button. */
   padding-inline-end: 8px;
 }
 
 .session-summary-card .session-summary-menu-indicator {
-  margin-inline-start: 4px;
+  margin-inline-start: 2px;
+}
+
+.session-summary-menu-indicator {
+  flex-shrink: 0;
+  color: var(--v2-icon-icon-muted);
+}
+
+.session-summary-row > svg:first-child {
+  color: var(--v2-icon-icon-muted);
 }
 
 .session-summary-row:focus-visible,
@@ -84,13 +145,19 @@
   }
 }
 
-.session-summary-row[data-expanded] {
+.session-summary-row[data-expanded],
+.session-summary-row[data-state="open"] {
   background: var(--v2-overlay-simple-overlay-pressed);
 }
 
 .session-summary-heading {
-  color: var(--v2-text-text-muted);
-  font-weight: 530;
+  min-height: 36px;
+  color: var(--v2-text-text-contrast);
+  font-weight: 600;
+}
+
+.session-summary-heading .session-summary-label {
+  flex: 0 1 auto;
 }
 
 .session-summary-label {
@@ -101,31 +168,31 @@
   white-space: nowrap;
   text-align: start;
 }
-.session-summary-heading .session-summary-label {
-  flex: 0 1 auto;
-}
+
 .session-summary-disclosure {
   flex-shrink: 0;
   color: var(--v2-icon-icon-muted);
+  transition: transform 150ms ease-out;
 }
+
 .session-summary-heading[aria-expanded="false"] .session-summary-disclosure {
   transform: rotate(-90deg);
 }
+
 .session-summary-heading[aria-expanded="false"]:dir(rtl) .session-summary-disclosure {
   transform: rotate(90deg);
 }
 
-.session-service-menu {
+.session-service-menu,
+.session-summary-menu[data-component="menu-v2-content"] {
   z-index: 60;
-  width: 280px;
-  max-width: calc(100vw - 32px);
-  max-height: min(480px, calc(100dvh - 32px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--v2-background-bg-layer-01);
-  box-shadow: var(--v2-elevation-floating);
+  padding: 6px;
+  border: 1px solid color-mix(in oklab, var(--v2-border-border-muted) 82%, transparent);
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--v2-background-bg-layer-01) 96%, var(--v2-background-bg-base));
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 5%, transparent),
+    var(--v2-elevation-floating);
   outline: none;
   color: var(--v2-text-text-base);
   font-size: 13px;
@@ -133,10 +200,44 @@
   line-height: var(--line-height-compact);
   transform-origin: var(--kb-popover-content-transform-origin);
   animation: menu-v2-in 120ms ease-out;
+}
+
+.session-service-menu {
+  width: 288px;
+  max-width: calc(100vw - 32px);
+  max-height: min(480px, calc(100dvh - 32px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 
   &[data-empty] {
-    width: 232px;
+    width: 244px;
   }
+}
+
+.session-summary-menu[data-component="menu-v2-content"] [data-component="menu-v2-item"] {
+  height: 32px;
+  padding-inline: 9px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.session-summary-menu[data-component="menu-v2-content"] [data-slot="menu-v2-group-label"] {
+  padding-inline: 9px;
+  color: var(--v2-text-text-faint);
+  font-size: 10px;
+  font-weight: 660;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:dir(rtl) .session-summary-menu[data-component="menu-v2-content"] [data-slot="menu-v2-group-label"] {
+  letter-spacing: 0;
+}
+
+.session-summary-menu[data-component="menu-v2-content"] [data-slot="menu-v2-separator"] {
+  width: 100%;
+  margin: 4px 0;
+  background: color-mix(in oklab, var(--v2-border-border-muted) 64%, transparent);
 }
 
 :is(.session-service-menu, .session-service-drawer) .session-summary-row,
@@ -162,19 +263,25 @@
 .session-service-title {
   display: flex;
   align-items: center;
-  min-height: 32px;
-  padding: 0 12px;
+  min-height: 28px;
+  padding: 0 9px 4px;
   color: var(--v2-text-text-faint);
-  font-size: inherit;
-  font-weight: 530;
-  letter-spacing: 0.05px;
+  font-size: 10px;
+  font-weight: 660;
+  letter-spacing: 0.08em;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+:dir(rtl) .session-service-title {
+  letter-spacing: 0;
 }
 
 .session-service-empty {
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: 0;
+  padding: 2px 0;
   color: var(--v2-text-text-faint);
   font-size: inherit;
   font-weight: 440;
@@ -182,30 +289,38 @@
   overflow-wrap: anywhere;
 
   strong {
-    padding: 8px 12px;
+    padding: 8px 10px;
     font-weight: 530;
+    color: var(--v2-text-text-muted);
   }
 }
 
 .session-service-message {
-  padding: 6px 12px;
+  padding: 8px 10px;
   color: var(--v2-text-text-faint);
   overflow-wrap: anywhere;
 }
+
 :is(.session-service-menu, .session-service-drawer) > .session-service-footer {
   padding-block-start: 6px;
 }
+
+.session-service-footer {
+  margin-top: 2px;
+}
+
 .session-service-config-separator {
   display: block;
   height: 1px;
-  width: calc(100% + 4px);
-  margin: 2px -2px;
-  background: var(--v2-border-border-muted);
+  width: 100%;
+  margin: 4px 0;
+  background: color-mix(in oklab, var(--v2-border-border-muted) 64%, transparent);
 }
+
 .session-service-config {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   color: var(--v2-text-text-base);
   font: inherit;
   text-align: start;
@@ -222,11 +337,11 @@
   }
 
   &:focus-visible {
-    outline: 2px solid var(--v2-border-border-focus);
-    outline-offset: 2px;
-    border-radius: 2px;
+    outline: none;
+    background: var(--v2-overlay-simple-overlay-hover);
   }
 }
+
 .session-service-dot {
   display: grid;
   place-items: center;
@@ -243,13 +358,16 @@
     background: currentColor;
   }
 }
+
 .session-service-dot[data-status="connected"],
 .session-service-dot[data-status="active"] {
   color: var(--icon-success-base);
 }
+
 .session-service-dot[data-status="failed"] {
   color: var(--icon-critical-base);
 }
+
 .session-service-dot[data-status="needs_auth"] {
   color: var(--icon-warning-base);
 }
@@ -257,7 +375,7 @@
 [data-component="switch"].session-mcp-row [data-slot="switch-label"] {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   flex: 1;
   min-width: 0;
   height: auto;
@@ -266,41 +384,57 @@
   font: inherit;
   letter-spacing: inherit;
 }
+
 .session-service-status {
   flex-shrink: 0;
   font-size: inherit;
   line-height: var(--line-height-compact);
   color: var(--v2-text-text-faint);
 }
+
 .session-mcp-row[aria-disabled="true"] [data-slot="switch-control"] {
   opacity: 0.5;
 }
+
 .session-summary-move {
   position: relative;
-  /* The first 6px sit behind the card, leaving 4px of visible space above the row. */
-  padding: 10px 2px 2px;
-  margin-top: -6px;
-  border-radius: 0 0 6px 6px;
-  background: var(--v2-background-bg-layer-02);
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 4px;
+  border: 1px solid color-mix(in oklab, var(--v2-border-border-muted) 82%, transparent);
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--v2-background-bg-layer-01) 94%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 5%, transparent),
+    var(--v2-elevation-floating);
+  backdrop-filter: blur(18px);
 }
+
 .session-summary-move > .session-summary-row {
-  padding-inline-end: 36px;
+  min-height: 34px;
+  padding-inline-end: 38px;
+  border-radius: 10px;
 }
+
 .session-summary-dismiss {
   position: absolute;
   inset-inline-end: 8px;
-  bottom: 8px;
-  width: 20px;
-  height: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--v2-icon-icon-muted);
-  border-radius: 4px;
+  border-radius: 8px;
 }
+
 .session-summary-dismiss:hover,
 .session-summary-dismiss:focus-visible {
   background: var(--v2-overlay-simple-overlay-hover);
+  color: var(--v2-text-text-base);
   outline: none;
 }
 
@@ -316,11 +450,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .session-summary-popover,
-  .session-service-menu {
+  .session-service-menu,
+  .session-summary-menu[data-component="menu-v2-content"] {
     animation: none;
   }
 
-  .session-service-config .session-service-config-arrow {
+  .session-service-config .session-service-config-arrow,
+  .session-summary-disclosure {
     transition: none;
   }
 }

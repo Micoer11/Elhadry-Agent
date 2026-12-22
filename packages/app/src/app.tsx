@@ -6,12 +6,14 @@ import { ThemeProvider } from "@elhadry/ui/theme/context"
 import { MetaProvider } from "@solidjs/meta"
 import { type BaseRouterProps, Router } from "@solidjs/router"
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
-import { type Component, createRenderEffect, ErrorBoundary, type JSX, type ParentProps } from "solid-js"
+import { type Component, createEffect, createRenderEffect, ErrorBoundary, type JSX, on, type ParentProps } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { CommandProvider } from "@/shell/commands/command"
 import { DesktopCommands } from "@/shell/commands/desktop"
-import { GlobalProvider } from "@/runtime/server/runtime"
-import { LanguageProvider, UiI18nBridge, type Locale } from "@/runtime/i18n/language"
+import { GlobalProvider, useGlobal } from "@/runtime/server/runtime"
+import { LanguageProvider, UiI18nBridge, useLanguage, type Locale } from "@/runtime/i18n/language"
+import { hasLoadedServerLocale, saveServerLocale } from "@/runtime/i18n/server-preferences"
+import { usePlatform } from "@/runtime/platform/platform"
 import { ServerConnection, ServersProvider } from "@/runtime/server/registry"
 import { SettingsProvider } from "@/settings/model"
 import { TabsProvider } from "@/shell/tabs/tabs"
@@ -33,6 +35,40 @@ function QueryProvider(props: ParentProps) {
   })
 
   return <QueryClientProvider client={client}>{props.children}</QueryClientProvider>
+}
+
+function LocalePreferenceSync() {
+  const language = useLanguage()
+  const global = useGlobal()
+  const platform = usePlatform()
+  const initialLocale = language.locale()
+
+  // Keep the server's shared locale in step so a web link opened from the desktop app starts in
+  // the same language. Web clients are already seeded from the server before first render, so
+  // they only publish changes; the desktop publishes its starting language too.
+  createEffect(
+    on([language.locale, () => global.servers.list()], ([locale]) => {
+      const sidecar = global.servers.list().find((item) => item.type === "sidecar")
+      const base = sidecar?.http.url ?? platform.currentServerUrl
+
+      if (!base) return
+      // A web client that could not read the shared preference keeps its own language for the
+      // session but must not publish it over the desktop's saved choice until the user picks one.
+
+      if (platform.platform === "web" && !hasLoadedServerLocale() && locale === initialLocale) return
+      // The desktop sidecar hides its credential behind the main-process header injection. A web
+      // connection can carry its own password for non-loopback servers.
+
+      const connection = sidecar
+        ? undefined
+        : global.servers.list().find((item) => item.type === "http" && item.http.url === base)
+
+      const password = connection?.type === "http" ? connection.http.password : undefined
+      void saveServerLocale(base, locale, password)
+    }),
+  )
+
+  return null
 }
 
 function BodyTypography() {
@@ -96,6 +132,7 @@ export function AppInterface(props: {
   const Root = (rootProps: ParentProps) => (
     <TabsProvider>
       <GlobalProvider>
+        <LocalePreferenceSync />
         <BodyTypography />
         <CommandProvider>
           <DesktopCommands />

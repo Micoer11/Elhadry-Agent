@@ -36,10 +36,19 @@ type ConfigModel = string | { providerID: string; model: string; variant?: strin
 
 const key = (modelID: string): ModelKey => ({ providerID: "provider", modelID })
 
+const deepseekKey = (modelID = "deepseek-flash"): ModelKey => ({ providerID: "deepseek-account", modelID })
+
 const durable = (modelID: string, variant?: string, agent = "build"): Commit => ({
   agent,
   model: { providerID: "provider", id: modelID, variant },
 })
+
+const deepseek = (variant?: string, agent = "build"): Commit => ({
+  agent,
+  model: { providerID: "deepseek-account", id: "deepseek-flash", variant },
+})
+
+const toastCalls: Array<{ title?: string; variant?: string }> = []
 
 const agent = (name: string, model?: ModelKey, variant?: string): Agent => ({
   name,
@@ -79,6 +88,20 @@ mock.module("@/runtime/platform/platform", () => ({
   }),
 }))
 
+mock.module("@/runtime/i18n/language", () => ({
+  useLanguage: () => ({
+    t: (key: string) => key,
+    plural: (key: string) => key,
+  }),
+}))
+
+mock.module("@/shell/notifications/toast", () => ({
+  showToast: (options: { title?: string; variant?: string }) => {
+    toastCalls.push(options)
+  },
+  dismissToast: () => {},
+}))
+
 const { LocalProvider, useLocal } = await import("@/providers/models/selection")
 
 const { ModelsProvider } = await import("@/providers/models/models")
@@ -91,12 +114,13 @@ const { createComposerModelSelection } = await import("@/composer/selection")
 
 const cleanups: Array<() => void> = []
 
-afterEach(() =>
+afterEach(() => {
+  toastCalls.length = 0
   cleanups
     .splice(0)
     .reverse()
-    .forEach((dispose) => dispose()),
-)
+    .forEach((dispose) => dispose())
+})
 
 function fixture(input: { session?: Commit; agents?: Agent[]; config?: ConfigModel; preferred?: string } = {}) {
   const directory = `/selection-test/${crypto.randomUUID()}`
@@ -110,22 +134,42 @@ function fixture(input: { session?: Commit; agents?: Agent[]; config?: ConfigMod
     agents: input.agents ?? [agent("build"), agent("plan")],
     config: input.config,
     sessions: Object.fromEntries([["ses_a", input.session]]),
-    providers: [{ id: "provider", name: "Provider", package: "@ai-sdk/test", activation: "enabled" }],
-    models: ["a", "b", "c"].map((id) => ({
-      id,
-      modelID: id,
-      providerID: "provider",
-      name: `Model ${id}`,
-      settings: {},
-      headers: {},
-      capabilities: { tools: true, input: ["text"], output: ["text"] },
-      variants: ["low", "high"].map((id) => ({ id, settings: {} })),
-      time: { released: 1 },
-      cost: [],
-      status: "active",
-      enabled: true,
-      limit: { context: 128_000, output: 8192 },
-    })),
+    providers: [
+      { id: "provider", name: "Provider", package: "@ai-sdk/test", activation: "enabled" },
+      { id: "deepseek-account", name: "DeepSeek Account", package: "@ai-sdk/test", activation: "enabled" },
+    ],
+    models: [
+      ...["a", "b", "c"].map((id) => ({
+        id,
+        modelID: id,
+        providerID: "provider",
+        name: `Model ${id}`,
+        settings: {},
+        headers: {},
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        variants: ["low", "high"].map((id) => ({ id, settings: {} })),
+        time: { released: 1 },
+        cost: [],
+        status: "active",
+        enabled: true,
+        limit: { context: 128_000, output: 8192 },
+      })),
+      {
+        id: "deepseek-flash",
+        modelID: "deepseek-flash",
+        providerID: "deepseek-account",
+        name: "DeepSeek Flash",
+        settings: {},
+        headers: {},
+        capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
+        variants: [{ id: "thinking", settings: {} }],
+        time: { released: 1 },
+        cost: [],
+        status: "active",
+        enabled: true,
+        limit: { context: 900_000, output: 8192 },
+      },
+    ],
   })
 
   // SAFETY: empty collections are valid preferences; tests later populate them with the declared model keys and variants.
@@ -497,4 +541,101 @@ test.each([1, -1] as const)("cycles %p from outside recents to the correct end a
   expect(local.model.current()?.id).toBe(direction === 1 ? "c" : "b")
   local.model.cycle(direction)
   expect(local.model.current()?.id).toBe(direction === 1 ? "b" : "c")
+})
+
+test("DeepSeek Account conversations stay on DeepSeek models and keep their variants", () => {
+  const f = fixture({ session: deepseek("thinking") })
+  const { local } = f.mount()
+  expect(selection(local)).toEqual({ agent: "build", model: "deepseek-flash", variant: "thinking" })
+  expect(local.model.lockReason("provider")).toBe("fromDeepSeek")
+  expect(local.model.lockReason("deepseek-account")).toBeUndefined()
+
+  local.model.set(key("b"))
+  expect(selection(local)).toEqual({ agent: "build", model: "deepseek-flash", variant: "thinking" })
+  expect(toastCalls).toEqual([{ title: "model.lock.fromDeepSeek", variant: "error" }])
+
+  toastCalls.length = 0
+  local.model.set(deepseekKey())
+  expect(toastCalls).toEqual([])
+  expect(selection(local)).toEqual({ agent: "build", model: "deepseek-flash", variant: "thinking" })
+
+  local.model.variant.set(undefined)
+  expect(local.model.variant.current()).toBeUndefined()
+  local.model.variant.set("thinking")
+  expect(selection(local)).toEqual({ agent: "build", model: "deepseek-flash", variant: "thinking" })
+
+  f.setPreferences("recent", [key("b"), key("c"), deepseekKey()])
+  local.model.cycle(1)
+  expect(selection(local)).toEqual({ agent: "build", model: "deepseek-flash", variant: "thinking" })
+  expect(toastCalls).toEqual([])
+})
+
+test("other conversations cannot switch to DeepSeek Account but still switch between other providers", () => {
+  const f = fixture({ session: durable("a") })
+  const { local } = f.mount()
+  expect(selection(local)).toEqual({ agent: "build", model: "a", variant: undefined })
+  expect(local.model.lockReason("deepseek-account")).toBe("toDeepSeek")
+  expect(local.model.lockReason("provider")).toBeUndefined()
+
+  local.model.set(deepseekKey())
+  expect(selection(local)).toEqual({ agent: "build", model: "a", variant: undefined })
+  expect(toastCalls).toEqual([{ title: "model.lock.toDeepSeek", variant: "error" }])
+
+  local.model.set(key("b"))
+  expect(selection(local)).toEqual({ agent: "build", model: "b", variant: undefined })
+
+  toastCalls.length = 0
+  f.setPreferences("recent", [deepseekKey(), key("a"), key("b")])
+  local.model.cycle(1)
+  expect(selection(local)).toEqual({ agent: "build", model: "a", variant: undefined })
+  expect(toastCalls).toEqual([])
+})
+
+test("DeepSeek agent defaults never pull another conversation off its provider", () => {
+  const f = fixture({ session: durable("a") })
+  const { local } = f.mount()
+  f.set("agents", [agent("build"), agent("plan", deepseekKey())])
+  local.agent.set("plan")
+  expect(selection(local)).toEqual({ agent: "plan", model: "a", variant: undefined })
+  expect(toastCalls).toEqual([])
+})
+
+test("new-session drafts can choose DeepSeek until the session is created", () => {
+  const f = fixture({ agents: [agent("build"), agent("plan")] })
+  f.set("route", "id", undefined)
+  const { local, composer } = f.mount(true)
+
+  if (!composer) throw new Error("missing draft composer")
+  expect(local.model.lockReason("deepseek-account")).toBeUndefined()
+  expect(local.model.lockReason("provider")).toBeUndefined()
+
+  composer.set(deepseekKey())
+  expect(composer.current()?.provider.id).toBe("deepseek-account")
+  expect(composer.lockReason("provider")).toBeUndefined()
+  composer.variant.set("thinking")
+  expect(composer.variant.current()).toBe("thinking")
+
+  local.agent.set("plan")
+  expect(composer.current()?.provider.id).toBe("provider")
+  local.agent.set("build")
+  expect(composer.current()?.provider.id).toBe("deepseek-account")
+})
+
+test("composer selection guards reject locked providers", () => {
+  const f = fixture({ session: deepseek("thinking") })
+  f.setPreferences("recent", [deepseekKey(), key("b")])
+  const { composer } = f.mount(true)
+
+  if (!composer) throw new Error("missing draft composer")
+  expect(composer.current()?.id).toBe("deepseek-flash")
+  expect(composer.recent().map((model) => model.id)).toEqual(["deepseek-flash"])
+
+  composer.set(key("b"))
+  expect(toastCalls).toEqual([{ title: "model.lock.fromDeepSeek", variant: "error" }])
+  expect(composer.current()?.id).toBe("deepseek-flash")
+
+  toastCalls.length = 0
+  composer.cycle(1)
+  expect(composer.current()?.id).toBe("deepseek-flash")
+  expect(toastCalls).toEqual([])
 })

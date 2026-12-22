@@ -1,9 +1,3 @@
-/* Informational tooltips must not block menu items. Kobalte sets pointer events inline. */
-[data-popper-positioner]:has(.session-project-info-tooltip),
-.session-project-info-tooltip {
-  pointer-events: none !important;
-}
-
 .session-options-menu [data-component="menu-v2-item"] {
   padding-inline-end: 30px;
 }

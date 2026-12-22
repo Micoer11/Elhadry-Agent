@@ -39,6 +39,9 @@ export function NewSessionView(props: {
   project: PromptProjectController
   workspace: NewSessionWorkspaceController
 }) {
+  const language = useLanguage()
+  const projectPath = () => props.project.selected()?.worktree
+
   const [onboarding, setOnboarding, , onboardingReady] = persisted(
     Persist.global("workspace-onboarding"),
     WorkspaceOnboardingSchema,
@@ -61,36 +64,66 @@ export function NewSessionView(props: {
           active={props.composer.state.drag === "active"}
           input={props.composer.model.selection.current()?.capabilities.input}
         />
-        <div class="absolute inset-0 flex flex-col items-center justify-center px-6">
-          {/* Composer block stays LTR: wordmark, project bar and prompt controls keep their
-              English positions in every locale. Chat messages mirror on their own. */}
-          <div class={NEW_SESSION_CONTENT_WIDTH} dir="ltr">
-            <NewSessionWordmark />
-            <div class="mt-6 flex flex-col gap-3">
-              <Show when={props.project.selected()}>
-                <div class="flex min-h-7 min-w-0 flex-row flex-wrap items-center justify-start gap-1 text-v2-text-text-faint">
-                  <PromptProjectSelector controller={props.project} placement="bottom" />
-                  <Show when={props.workspace.bar.visible()}>
-                    <PromptWorkspaceSelector
-                      value={props.workspace.selection.value()}
-                      projectRoot={props.workspace.project.root()}
-                      workspaces={props.workspace.project.workspaces()}
-                      branches={props.workspace.project.branches()}
-                      branch={props.workspace.bar.branch()}
-                      onboarding={onboardingReady() && !onboarding.used}
-                      onChange={select}
-                      onCreate={props.workspace.selection.create}
-                      onSearch={props.workspace.project.searchBranches}
-                      onDone={props.composer.restoreFocus}
-                      onViewAll={props.workspace.project.openAll}
-                    />
-                  </Show>
-                </div>
-              </Show>
-              <Composer model={props.composer} />
-              <Show when={props.project.empty()}>
-                <PromptProjectAddButton controller={props.project} />
-              </Show>
+        <div class="absolute inset-0 flex flex-col items-center justify-center px-6 pb-8">
+          {/* Layout follows the interface direction; the wordmark itself stays an LTR brand lockup. */}
+          <div class={`${NEW_SESSION_CONTENT_WIDTH} relative`} dir={language.direction()}>
+            <div
+              aria-hidden="true"
+              class="pointer-events-none absolute left-1/2 top-[-150px] h-[380px] w-[640px] max-w-[110vw] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(99,118,255,0.17),rgba(99,118,255,0.05)_48%,transparent_78%)]"
+            />
+            <div class="relative">
+              <NewSessionWordmark />
+              <div class="mt-5 flex flex-col gap-3">
+                <Show when={props.project.selected()}>
+                  <div class="flex min-h-7 min-w-0 flex-row flex-wrap items-center justify-start gap-1 text-v2-text-text-faint">
+                    <PromptProjectSelector controller={props.project} placement="bottom" />
+                    <Show when={projectPath()}>
+                      {(path) => (
+                        <div class="flex min-w-0 items-center gap-0.5">
+                          <span
+                            data-slot="new-session-project-path"
+                            dir="ltr"
+                            title={path()}
+                            class="max-w-[min(360px,38vw)] truncate px-1 text-[11px] leading-4 text-v2-text-text-faint [unicode-bidi:plaintext]"
+                          >
+                            {path()}
+                          </span>
+                          <Tooltip placement="top" value={language.t("newSession.project.changeFolder")}>
+                            <button
+                              type="button"
+                              data-action="new-session-change-folder"
+                              aria-label={language.t("newSession.project.changeFolder")}
+                              class="flex size-6 shrink-0 items-center justify-center rounded-md text-v2-text-text-faint transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
+                              onClick={() => props.project.add()}
+                            >
+                              <Icon name="folder-add-left" size="small" />
+                            </button>
+                          </Tooltip>
+                        </div>
+                      )}
+                    </Show>
+                    <Show when={props.workspace.bar.visible()}>
+                      <PromptWorkspaceSelector
+                        value={props.workspace.selection.value()}
+                        projectRoot={props.workspace.project.root()}
+                        workspaces={props.workspace.project.workspaces()}
+                        branches={props.workspace.project.branches()}
+                        branch={props.workspace.bar.branch()}
+                        onboarding={onboardingReady() && !onboarding.used}
+                        onChange={select}
+                        onCreate={props.workspace.selection.create}
+                        onSearch={props.workspace.project.searchBranches}
+                        onDone={props.composer.restoreFocus}
+                        onViewAll={props.workspace.project.openAll}
+                      />
+                    </Show>
+                  </div>
+                </Show>
+                <Composer model={props.composer} />
+                <Show when={props.project.empty()}>
+                  <PromptProjectAddButton controller={props.project} />
+                </Show>
+              </div>
             </div>
           </div>
         </div>

@@ -22,6 +22,10 @@ export interface VcsDiffInput extends VcsScope {
   readonly maxOutputBytes: number
 }
 
+export interface VcsRevertInput extends VcsScope {
+  readonly files?: readonly string[]
+}
+
 export interface VcsDefinition {
   readonly id: string
   readonly name: string
@@ -31,6 +35,7 @@ export interface VcsDefinition {
   readonly branches: (input: VcsBranchesInput, context: { readonly signal: AbortSignal }) => Promise<Vcs.BranchList>
   readonly status: (input: VcsScope, context: { readonly signal: AbortSignal }) => Promise<readonly Vcs.FileStatus[]>
   readonly diff: (input: VcsDiffInput, context: { readonly signal: AbortSignal }) => Promise<readonly FileDiff.Info[]>
+  readonly revert?: (input: VcsRevertInput, context: { readonly signal: AbortSignal }) => Promise<void>
 }
 
 export interface VcsDomain extends Omit<VcsApi, "init"> {

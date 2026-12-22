@@ -196,7 +196,14 @@ export function ConnectionsScreen() {
               >
                 <div class="connections-grid">
                   <For each={controller.available()}>
-                    {(entry) => <AvailableCard entry={entry} controller={controller} />}
+                    {(entry) => (
+                      <Show
+                        when={controller.linkedFor(entry.id)}
+                        fallback={<AvailableCard entry={entry} controller={controller} />}
+                      >
+                        {(linked) => <LinkedCard entry={linked()} controller={controller} />}
+                      </Show>
+                    )}
                   </For>
                 </div>
               </Show>
@@ -222,6 +229,7 @@ function AvailableCard(props: { entry: McpCatalogEntry; controller: Controller }
           name={props.entry.name}
           url={props.entry.url}
           host={props.entry.host}
+          logo={props.entry.logo}
           color={props.entry.color}
         />
         <div class="connections-card-names">
@@ -230,6 +238,9 @@ function AvailableCard(props: { entry: McpCatalogEntry; controller: Controller }
           </span>
           <Show when={props.entry.auth === "oauth"}>
             <span class="connections-tag">{language.t("connections.tag.oauth")}</span>
+          </Show>
+          <Show when={props.entry.command}>
+            <span class="connections-tag">{language.t("connections.tag.local")}</span>
           </Show>
         </div>
         <Show when={props.entry.source}>
@@ -273,6 +284,7 @@ function LinkedCard(props: { entry: ConnectionEntry; controller: Controller }) {
   const status = () => props.entry.server.status.status
   const title = () => props.entry.catalog?.name ?? props.entry.server.title ?? name()
   const isGithub = () => props.entry.catalog?.id === "github" || name() === "github"
+
   const openGithub = () =>
     dialog.push(() => <DialogGitHubToken onSubmit={(token) => props.controller.setToken(name(), token)} />)
 
@@ -281,8 +293,9 @@ function LinkedCard(props: { entry: ConnectionEntry; controller: Controller }) {
       <div class="connections-card-top">
         <ConnectionLogo
           name={title()}
-          url={props.entry.catalog?.url ?? ""}
+          url={props.entry.catalog?.url}
           host={props.entry.catalog?.host}
+          logo={props.entry.catalog?.logo}
           color={props.entry.catalog?.color ?? "#4C8DFF"}
         />
         <div class="connections-card-names">
@@ -375,7 +388,7 @@ function LinkedCard(props: { entry: ConnectionEntry; controller: Controller }) {
   )
 }
 
-function ConnectionLogo(props: { name: string; url: string; host?: string; color: string }) {
+function ConnectionLogo(props: { name: string; url?: string; host?: string; logo?: string; color: string }) {
   const origin = createMemo(() => {
     if (props.host) return `https://${props.host}`
 
@@ -390,10 +403,21 @@ function ConnectionLogo(props: { name: string; url: string; host?: string; color
 
   const sources = createMemo(() => {
     const base = origin()
+    const bundled = props.logo ? [props.logo] : []
 
-    if (!base) return []
+    if (!base) return bundled
 
-    return [`${base}/favicon.ico`, `${base}/favicon.png`, `${base}/favicon.svg`]
+    const hostname = new URL(base).hostname
+    const encoded = encodeURIComponent(hostname)
+
+    return [
+      ...bundled,
+      `${base}/favicon.ico`,
+      `${base}/favicon.png`,
+      `${base}/favicon.svg`,
+      `https://www.google.com/s2/favicons?domain=${encoded}&sz=64`,
+      `https://icons.duckduckgo.com/ip3/${encoded}.ico`,
+    ]
   })
 
   const [attempt, setAttempt] = createSignal(0)

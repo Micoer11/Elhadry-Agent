@@ -6,7 +6,8 @@ describe("desktop startup benchmark", () => {
   test.each(["/oc-theme-preload.js", "./oc-theme-preload.js"])("inlines %s before the renderer runs", (path) => {
     const html = inlineThemePreload(`<script id="oc-theme-preload-script" src="${path}"></script>`)
     expect(html).not.toContain(" src=")
-    expect(html).toContain("opencode-color-scheme")
+    expect(html).toContain('dataset.theme = "oc-2"')
+    expect(html).toContain('dataset.colorScheme = "dark"')
   })
 
   test("recognizes startup milestones in colored output", () => {
@@ -36,8 +37,8 @@ describe("desktop startup benchmark", () => {
   })
 
   test("keeps raw samples and reports median absolute deviation", () => {
-    const samples = [24, 20, 22, 28, 26].map((commandToHomeReadyMs, index) => sample(index + 1, commandToHomeReadyMs))
-    expect(summarizeDesktopStartup(samples).commandToHomeReadyMs).toEqual({
+    const samples = [24, 20, 22, 28, 26].map((commandToAppReadyMs, index) => sample(index + 1, commandToAppReadyMs))
+    expect(summarizeDesktopStartup(samples).commandToAppReadyMs).toEqual({
       min: 20,
       median: 24,
       max: 28,
@@ -46,7 +47,7 @@ describe("desktop startup benchmark", () => {
   })
 })
 
-function sample(run: number, commandToHomeReadyMs: number): DesktopStartupSample {
+function sample(run: number, commandToAppReadyMs: number): DesktopStartupSample {
   const milestonesMs = {
     bunRootScript: 1,
     bunDesktopScript: 2,
@@ -63,12 +64,12 @@ function sample(run: number, commandToHomeReadyMs: number): DesktopStartupSample
     serviceSpawnRequested: 13,
     serviceReady: 14,
     rendererViteConnected: 15,
-    homeReady: commandToHomeReadyMs,
+    appReady: commandToAppReadyMs,
   }
 
   return {
     run,
-    commandToHomeReadyMs,
+    commandToAppReadyMs,
     milestonesMs,
     phasesMs: {
       desktopPreparation: 3,
@@ -78,8 +79,8 @@ function sample(run: number, commandToHomeReadyMs: number): DesktopStartupSample
       electronStartup: 2,
       serviceSpawnWait: 1,
       serviceProcessStartup: 1,
-      rendererStartup: commandToHomeReadyMs - 15,
-      visibleWindowToHome: commandToHomeReadyMs - 11,
+      rendererStartup: commandToAppReadyMs - 15,
+      visibleWindowToApp: commandToAppReadyMs - 11,
     },
     service: { version: "2.0.0-local-test", url: "http://127.0.0.1:3000", pid: run },
   }

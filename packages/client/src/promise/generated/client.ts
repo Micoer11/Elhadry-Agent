@@ -4,6 +4,9 @@ import type {
   ServerConnectInput,
   ServerConnectOutput,
   ServerPasswordOutput,
+  ServerPreferencesOutput,
+  ServerSavePreferencesInput,
+  ServerSavePreferencesOutput,
   LocationGetInput,
   LocationGetOutput,
   LocationReloadOutput,
@@ -114,6 +117,8 @@ import type {
   ModelListOutput,
   ModelDefaultInput,
   ModelDefaultOutput,
+  ModelRefreshInput,
+  ModelRefreshOutput,
   ExperimentalGenerateTextInput,
   ExperimentalGenerateTextOutput,
   ExperimentalGenerateImageInput,
@@ -208,6 +213,8 @@ import type {
   FileFindOutput,
   ExperimentalFileWriteInput,
   ExperimentalFileWriteOutput,
+  ExperimentalFileMkdirInput,
+  ExperimentalFileMkdirOutput,
   ExperimentalFileWatchInput,
   ExperimentalFileWatchOutput,
   ExperimentalFileUnwatchInput,
@@ -312,6 +319,8 @@ import type {
   VcsBranchListOutput,
   VcsDiffInput,
   VcsDiffOutput,
+  VcsRevertInput,
+  VcsRevertOutput,
   DebugHeapDumpInput,
   DebugHeapDumpOutput,
   DebugLocationListOutput,
@@ -514,6 +523,23 @@ export function make(options: ClientOptions) {
           {
             method: "GET",
             path: `/api/service/password`,
+            successStatus: 200,
+            declaredStatuses: [400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      preferences: (requestOptions?: RequestOptions) =>
+        request<ServerPreferencesOutput>(
+          { method: "GET", path: `/api/preferences`, successStatus: 200, declaredStatuses: [400, 401], empty: false },
+          requestOptions,
+        ),
+      savePreferences: (input?: ServerSavePreferencesInput, requestOptions?: RequestOptions) =>
+        request<ServerSavePreferencesOutput>(
+          {
+            method: "POST",
+            path: `/api/preferences/update`,
+            query: { locale: input?.["locale"] },
             successStatus: 200,
             declaredStatuses: [400, 401],
             empty: false,
@@ -1366,6 +1392,18 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        mkdir: (input: ExperimentalFileMkdirInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalFileMkdirOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/fs/mkdir`,
+              query: { location: input["location"], path: input["path"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
         watch: (input: ExperimentalFileWatchInput, requestOptions?: RequestOptions) =>
           request<ExperimentalFileWatchOutput>(
             {
@@ -1783,7 +1821,7 @@ export function make(options: ClientOptions) {
             {
               method: "POST",
               path: `/api/session/${encodeURIComponent(input.sessionID)}/message/${encodeURIComponent(input.messageID)}/files/remove`,
-              body: { indexes: input["indexes"] },
+              body: { indexes: input["indexes"], references: input["references"] },
               successStatus: 204,
               declaredStatuses: [400, 401, 404, 500],
               empty: true,
@@ -1810,6 +1848,18 @@ export function make(options: ClientOptions) {
           {
             method: "GET",
             path: `/api/model/default`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401, 404, 503],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      refresh: (input?: ModelRefreshInput, requestOptions?: RequestOptions) =>
+        request<ModelRefreshOutput>(
+          {
+            method: "POST",
+            path: `/api/model/refresh`,
             query: { location: input?.["location"] },
             successStatus: 200,
             declaredStatuses: [400, 401, 404, 503],
@@ -2669,6 +2719,19 @@ export function make(options: ClientOptions) {
           },
           requestOptions,
         ),
+      revert: (input?: VcsRevertInput, requestOptions?: RequestOptions) =>
+        request<VcsRevertOutput>(
+          {
+            method: "POST",
+            path: `/api/vcs/revert`,
+            query: { location: input?.["location"] },
+            body: { files: input?.["files"] },
+            successStatus: 204,
+            declaredStatuses: [400, 401, 404, 503],
+            empty: true,
+          },
+          requestOptions,
+        ),
     },
     debug: {
       heapDump: (input?: DebugHeapDumpInput, requestOptions?: RequestOptions) =>
@@ -2866,6 +2929,8 @@ export function make(options: ClientOptions) {
       ...client.file,
       /** @deprecated Use `client.experimental.file.write`. Removed in the next minor. */
       write: client.experimental.file.write,
+      /** @deprecated Use `client.experimental.file.mkdir`. Removed in the next minor. */
+      mkdir: client.experimental.file.mkdir,
       /** @deprecated Use `client.experimental.file.watch`. Removed in the next minor. */
       watch: client.experimental.file.watch,
       /** @deprecated Use `client.experimental.file.unwatch`. Removed in the next minor. */

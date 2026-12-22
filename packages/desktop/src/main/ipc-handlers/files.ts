@@ -36,6 +36,11 @@ export const fileHandlers = FileRpcs.toLayer(
       FilesRevealPath: ({ path }) => files.revealPath(path),
       FilesReadClipboardImage: () => files.readClipboardImage(),
       FilesWriteClipboardText: ({ text }) => files.writeClipboardText(text),
+      FilesTranscribeAudio: ({ audio, language }) =>
+        files.transcribeAudio(audio, language).pipe(
+          Effect.tapError((error) => Effect.sync(() => console.warn("[dictation] rpc failed", error))),
+          Effect.orDie,
+        ),
     })
   }),
 )

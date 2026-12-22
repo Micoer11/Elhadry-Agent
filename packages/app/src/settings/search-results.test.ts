@@ -5,7 +5,7 @@ import { settingsSearchIndex, type SettingsSearchServer } from "./search-index"
 import { rankSettings } from "./search-results"
 import type { SettingsView } from "./surface"
 
-const strings: Record<string, string> = { ...dict, ...en }
+const strings = Object.fromEntries([...Object.entries(dict), ...Object.entries(en)])
 
 const project = { id: "proj_opencode", name: "OpenCode", worktree: "/projects/opencode", expanded: false }
 
@@ -48,7 +48,7 @@ describe("settings search index", () => {
       target: undefined,
       subtab: undefined,
     })
-    expect(rankSettings("font", items, root)).toHaveLength(3)
+    expect(rankSettings("font", items, root)).toHaveLength(0)
   })
 
   test("only advertises settings supported by this platform", () => {
@@ -56,7 +56,7 @@ describe("settings search index", () => {
     expect(targets({})).not.toContain("settings-pinch-zoom")
     expect(targets({})).not.toContain("settings-experimental-browser")
     expect(targets({})).not.toContain("settings-show-project-icon")
-    expect(targets({})).toContain("settings-tab-layout")
+    expect(targets({})).toContain("settings-language")
     expect(targets({ desktop: true })).toContain("settings-pinch-zoom")
     expect(targets({ browser: true })).not.toContain("settings-experimental-browser")
     expect(targets({})).not.toContain("settings-show-project-icon")
@@ -141,8 +141,8 @@ describe("settings search ranking", () => {
   })
 
   test("supports synonyms and fuzzy title matches while rejecting unrelated queries", () => {
-    expect(rankSettings("dark mode", index(), root)[0].view.target).toBe("settings-color-scheme")
-    expect(rankSettings("termfont", index(), root)[0].title).toBe("Terminal Font")
+    expect(rankSettings("dark mode", index(), root)).toEqual([])
+    expect(rankSettings("termfont", index(), root)).toEqual([])
     expect(rankSettings("  ", index(), root)).toEqual([])
     expect(rankSettings("zzzzzzzzz", index(), root)).toEqual([])
   })

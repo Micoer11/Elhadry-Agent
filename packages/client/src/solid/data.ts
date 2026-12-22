@@ -87,6 +87,20 @@ export type CreateDataInput = {
    * render tool-result files: a session full of screenshots otherwise keeps hundreds of MB of base64 alive.
    */
   readonly omitToolFileData?: boolean
+  /** Receives the merged provider and model catalog after a fresh read for a location. */
+  readonly onLocationCatalog?: (catalog: LocationCatalogSnapshot) => void
+}
+
+/** The last known provider and model catalog of one location. */
+export type LocationCatalogSnapshot = {
+  readonly location: LocationRef
+  readonly provider?: ProviderInfo[]
+  readonly model?: ModelInfo[]
+}
+
+export type LocationCatalogSeed = {
+  readonly provider?: ProviderInfo[]
+  readonly model?: ModelInfo[]
 }
 
 const messagePageLimit = 20
@@ -151,6 +165,22 @@ export function locationKey(location: LocationRef) {
 
 function locationQuery(ref: LocationRef) {
   return { directory: ref.directory }
+}
+
+// A fresh model list replaces its provider's cached models. A provider whose fresh list is empty keeps its cached
+// models, so a discovery-backed provider does not blank out while its background read is still in flight.
+function mergeModelCatalog(
+  fresh: ModelInfo[],
+  previous: ModelInfo[] | undefined,
+  providers: ProviderInfo[] | undefined,
+): ModelInfo[] {
+  if (!previous?.length) return fresh
+  const withModels = new Set(fresh.map((model) => model.providerID))
+  const known = new Set(
+    providers ? providers.map((provider) => provider.id) : previous.map((model) => model.providerID),
+  )
+  const retained = previous.filter((model) => known.has(model.providerID) && !withModels.has(model.providerID))
+  return retained.length ? [...fresh, ...retained] : fresh
 }
 
 function optimisticFiles(files: SessionPromptInput["files"]) {
@@ -729,15 +759,20 @@ export function createData(config: CreateDataInput) {
               if (activeUpdates === updates) activeUpdates = undefined
             }),
         )
-        refresh(() =>
-          api()
-            .location.get({ location: locationQuery(defaultLocation()) })
-            .then((location) => {
-              const key = locationKey(location)
-              setStore("location", key, { info: location })
-            }),
-        )
-        refresh(() => result.location.vcs.sync())
+        // An empty default means the host resolves its initial location itself (project list,
+        // bootstrap path). Sending it to the API would resolve the server's working directory
+        // and register the home folder as a project.
+        if (defaultLocation().directory) {
+          refresh(() =>
+            api()
+              .location.get({ location: locationQuery(defaultLocation()) })
+              .then((location) => {
+                const key = locationKey(location)
+                setStore("location", key, { info: location })
+              }),
+          )
+          refresh(() => result.location.vcs.sync())
+        }
         refresh(() => result.project.sync())
         return
       }
@@ -1252,9 +1287,51 @@ export function createData(config: CreateDataInput) {
         message.update(event.data.sessionID, (draft, index) => {
           const position = index.get(event.data.messageID)
           const item = position === undefined ? undefined : draft[position]
-          if (item?.type !== "user" || !item.files) return
-          const dropped = new Set(event.data.indexes)
-          item.files = item.files.filter((_, index) => !dropped.has(index))
+          if (item?.type !== "user") return
+          const droppedFiles = new Set(event.data.indexes)
+          if (item.files && droppedFiles.size > 0) {
+            item.files = item.files.filter((_, index) => !droppedFiles.has(index))
+          }
+          // Mirrors the projector: dropped path references also lose their model-facing prompt lines.
+          const droppedReferences = new Set(event.data.references ?? [])
+          if (droppedReferences.size === 0) return
+          const metadata = item.metadata
+          const attachments = metadata?.attachments
+          if (!metadata || !Array.isArray(attachments)) return
+          const references = attachments as ReadonlyArray<unknown>
+          const removed = references.filter((_, index) => droppedReferences.has(index))
+          if (removed.length === 0) return
+          const counts = new Map<string, number>()
+          for (const reference of removed) {
+            const path =
+              reference && typeof reference === "object" ? (reference as { path?: unknown }).path : undefined
+            if (typeof path !== "string") continue
+            const line = `Attached file: \`${path}\``
+            counts.set(line, (counts.get(line) ?? 0) + 1)
+          }
+          const displayText = typeof metadata.displayText === "string" ? metadata.displayText : undefined
+          let head = ""
+          let tail = item.text
+          if (displayText && item.text.startsWith(displayText + "\n")) {
+            head = displayText + "\n"
+            tail = item.text.slice(head.length)
+          }
+          item.metadata = {
+            ...metadata,
+            attachments: references.filter((_, index) => !droppedReferences.has(index)),
+          } as typeof item.metadata
+          item.text =
+            head +
+            tail
+              .split("\n")
+              .filter((line) => {
+                const count = counts.get(line)
+                if (!count) return true
+                if (count === 1) counts.delete(line)
+                else counts.set(line, count - 1)
+                return false
+              })
+              .join("\n")
         })
         return
       case "session.compaction.delta":
@@ -1472,6 +1549,21 @@ export function createData(config: CreateDataInput) {
   // A cached per-location catalog. `sync` loads once per invalidation, keyed by the
   // effective location, and publishes under the server's canonical location; `alias`
   // also publishes under the requested key when the two differ.
+  // Catalog resources merge the fresh response with the seeded catalog and report the merged result.
+  function notifyCatalog(location: LocationRef, key: string, requestedKey: string) {
+    if (!config.onLocationCatalog) return
+    const resolved = store.location[key]
+    const requested = key !== requestedKey ? store.location[requestedKey] : undefined
+    const provider = resolved?.provider ?? requested?.provider
+    const model = resolved?.model ?? requested?.model
+    if (!provider && !model) return
+    config.onLocationCatalog({
+      location,
+      ...(provider ? { provider } : {}),
+      ...(model ? { model } : {}),
+    })
+  }
+
   // Reloads usage limits only where something has read them, since each load asks Elhadry Console.
   function refreshUsageLimits(location: LocationRef) {
     const loaded =
@@ -1484,7 +1576,7 @@ export function createData(config: CreateDataInput) {
   function locationResource<Field extends keyof LocationData>(
     field: Field,
     load: (location: ReturnType<typeof locationQuery>) => Promise<{ location: LocationRef; data: LocationData[Field] }>,
-    options?: { alias?: boolean },
+    options?: { alias?: boolean; catalog?: boolean },
   ) {
     const publish = (key: string, value: LocationData[Field]) => setStore("location", key, { [field]: value })
     return {
@@ -1495,8 +1587,17 @@ export function createData(config: CreateDataInput) {
         return sync.run(`location.${field}:${id}`, async () => {
           const response = await load(locationQuery(location))
           const key = locationKey(response.location)
-          publish(key, response.data)
-          if (options?.alias && key !== id) publish(id, response.data)
+          let data = response.data
+          if (options?.catalog && field === "model" && data !== undefined) {
+            const resolved = store.location[key]
+            const requested = key !== id ? store.location[id] : undefined
+            const previous = (resolved?.model ?? requested?.model) as ModelInfo[] | undefined
+            const providers = resolved?.provider ?? requested?.provider
+            data = mergeModelCatalog(data as ModelInfo[], previous, providers) as LocationData[Field]
+          }
+          publish(key, data)
+          if (options?.alias && key !== id) publish(id, data)
+          if (options?.catalog) notifyCatalog(response.location, key, id)
         })
       },
       invalidate: (ref?: LocationRef) => sync.invalidate(`location.${field}:${locationKey(ref ?? defaultLocation())}`),
@@ -2081,12 +2182,26 @@ export function createData(config: CreateDataInput) {
         return defaultLocation()
       },
       syncInfo(ref?: LocationRef) {
-        const current = ref ?? defaultLocation()
-        return sync.run(`location:${locationKey(current)}`, async () => {
+        const requested = ref ?? defaultLocation()
+        const key = `location:${locationKey(requested)}`
+        return sync.run(key, async () => {
+          let current = requested
+          if (!current.directory) {
+            // An empty default means the host resolves its initial location itself. Never send an
+            // empty directory to the API: the server resolves it to its working directory (the home
+            // folder on desktop) and registers that as a project.
+            const projects = await api().project.list()
+            const directory = projects[0]?.canonical
+            if (!directory) {
+              sync.invalidate(key)
+              return
+            }
+            current = { directory }
+          }
           const location = await api().location.get({ location: locationQuery(current) })
-          const key = locationKey(location)
-          if (!store.location[key]) setStore("location", key, {})
-          setStore("location", key, "info", location)
+          const resolvedKey = locationKey(location)
+          if (!store.location[resolvedKey]) setStore("location", resolvedKey, {})
+          setStore("location", resolvedKey, "info", location)
           if (!ref) {
             setDefaultLocation({ directory: location.directory })
           }
@@ -2143,8 +2258,26 @@ export function createData(config: CreateDataInput) {
           return { location: response.location, data: response.data.resources }
         }),
       },
-      model: locationResource("model", (location) => api().model.list({ location }), { alias: true }),
-      provider: locationResource("provider", (location) => api().provider.list({ location }), { alias: true }),
+      /** Paints the saved provider and model catalog before its background sync finishes. Fresh reads replace it. */
+      seedCatalog(ref: LocationRef | undefined, catalog: LocationCatalogSeed) {
+        const location = ref ?? defaultLocation()
+        if (!location.directory) return
+        const id = locationKey(location)
+        const current = store.location[id]
+        const seed: Partial<LocationData> = {}
+        if (current?.provider === undefined && catalog.provider?.length) seed.provider = catalog.provider
+        if (current?.model === undefined && catalog.model?.length) seed.model = catalog.model
+        if (seed.provider === undefined && seed.model === undefined) return
+        setStore("location", id, seed)
+      },
+      model: locationResource("model", (location) => api().model.list({ location }), {
+        alias: true,
+        catalog: true,
+      }),
+      provider: locationResource("provider", (location) => api().provider.list({ location }), {
+        alias: true,
+        catalog: true,
+      }),
       reference: locationResource("reference", (location) => api().reference.list({ location })),
       websearch: {
         list(location?: LocationRef) {

@@ -37,6 +37,12 @@ export const LocalPassword = Schema.Struct({
   password: Schema.String,
 }).annotate({ identifier: "LocalPassword" })
 
+export const ServerPreferences = Schema.Struct({
+  locale: Schema.optional(Schema.String),
+  updated_at: Schema.optional(Schema.Number),
+}).annotate({ identifier: "ServerPreferences" })
+export type ServerPreferences = typeof ServerPreferences.Type
+
 export const PAIRING_CONNECT_PATH = "/auth/connect/:code"
 
 const PAIRING_CONNECT_URL = /^\/auth\/connect\/[^/]+$/
@@ -92,6 +98,29 @@ export const ServerGroup = HttpApiGroup.make("server.server")
         summary: "Read the local server password",
         description:
           "Return the password this server requires. Only answers requests addressed to a loopback host, so a public tunnel link never receives the server's own credential.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("server.preferences", "/api/preferences", {
+      success: ServerPreferences,
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "server.preferences",
+        summary: "Read shared preferences",
+        description: "Return server-wide preferences shared by every client connected to this server, such as locale.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("server.savePreferences", "/api/preferences/update", {
+      query: Schema.Struct({ locale: Schema.optional(Schema.String) }),
+      success: ServerPreferences,
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "server.savePreferences",
+        summary: "Update shared preferences",
+        description: "Store server-wide preferences shared by every client connected to this server.",
       }),
     ),
   )

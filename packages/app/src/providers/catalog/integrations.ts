@@ -13,7 +13,10 @@ export function useIntegrations(directory: Accessor<string | undefined>) {
       const ref = value ? { directory: value } : undefined
 
       if (!ref) await data.location.syncInfo()
-      await data.location.integration.sync(ref ?? data.location.default())
+      const resolved = ref ?? data.location.default()
+
+      if (!resolved.directory) return
+      await data.location.integration.sync(resolved)
     })().catch(() => undefined)
   })
 

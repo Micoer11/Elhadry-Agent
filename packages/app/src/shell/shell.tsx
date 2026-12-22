@@ -23,12 +23,12 @@ export default function Layout(props: ParentProps) {
     tabsMount: undefined,
   })
 
-  // Session tabs always live in the left sidebar on desktop; there is no layout preference.
   const verticalTabs = () => !mobile()
-  const sidebarOpen = () => verticalTabs() && !preferences.general.sidebarCollapsed()
+  // Settings get the whole window: the conversation sidebar folds to its rail while settings is open and
+  // returns to whatever the user had (open or closed) when they leave. The stored preference is untouched.
+  const sidebarOpen = () => verticalTabs() && !preferences.general.sidebarCollapsed() && !settings.active()
   const toggleSidebar = () => preferences.general.setSidebarCollapsed(!preferences.general.sidebarCollapsed())
-  // The sidebar is pinned to the physical left edge and always lays out LTR, so Arabic copy
-  // keeps its English positions while session content follows the writing direction.
+  // Session tabs always live in the left sidebar on desktop; there is no layout preference.
   const bottomTitlebar = () => mobile() && preferences.general.mobileTitlebarPosition() === "bottom"
 
   return (
@@ -53,19 +53,22 @@ export default function Layout(props: ParentProps) {
         <Titlebar
           verticalTabs={verticalTabs() ? { mount: state.tabsMount } : undefined}
           sidebarOpen={sidebarOpen()}
+          sidebarToggleHidden={settings.active()}
           onToggleSidebar={toggleSidebar}
         />
-        {/* LTR pins the sidebar to the physical left in every locale; children still mirror
-            individually because each surface sets its own dir. */}
+        {/* The sidebar is pinned to the physical left edge and always lays out LTR, so Arabic copy
+            keeps its English positions while session content follows the writing direction.
+            Collapsing keeps the aside mounted as a narrow rail so navigation stays reachable. */}
         <div dir="ltr" class="flex flex-1 min-h-0 min-w-0 flex-row">
-          <Show when={sidebarOpen()}>
+          <Show when={verticalTabs()}>
             <aside
               ref={(element) => setState("tabsMount", element)}
               data-slot="vertical-tabs-sidebar"
               dir="ltr"
-              class="relative flex h-full min-h-0 shrink-0 flex-col bg-v2-background-bg-deep px-2 pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]"
+              data-collapsed={!sidebarOpen()}
+              class="relative flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-v2-background-bg-deep px-2 pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)] transition-[width] duration-200 ease-out"
               style={{
-                width: "268px",
+                width: sidebarOpen() ? "268px" : "56px",
                 "padding-bottom": "max(10px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))",
               }}
             ></aside>
@@ -74,7 +77,7 @@ export default function Layout(props: ParentProps) {
           <main
             dir={language.direction()}
             class="flex-1 min-h-0 min-w-0 overflow-x-hidden flex flex-col items-start contain-content bg-v2-background-bg-base"
-            classList={{ "rounded-tl-[14px]": sidebarOpen() }}
+            classList={{ "rounded-tl-[14px]": verticalTabs() }}
             style={{
               "padding-top": bottomTitlebar() ? "env(safe-area-inset-top, 0px)" : "0px",
               "padding-bottom":

@@ -40,7 +40,7 @@ export const loadLspQuery = (scope: ServerScope, directory: string) =>
 function makeQueryOptionsApi(scope: ServerScope, serverAPI: () => ServerApi) {
   return {
     globalConfig: () => loadGlobalConfigQuery(scope),
-    path: () => loadPathQuery(scope, null, serverAPI().location),
+    path: () => loadPathQuery(scope, null, serverAPI().location, serverAPI().project),
     lsp: (directory: PathKey) => loadLspQuery(scope, directory),
   }
 }

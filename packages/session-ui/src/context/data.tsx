@@ -51,6 +51,9 @@ export type NavigateToSessionFn = (sessionID: string) => void
 
 export type SessionHrefFn = (sessionID: string) => string
 
+/** Reads the bytes behind a path attachment so the transcript can preview images and videos. */
+export type ReadAttachmentMediaFn = (path: string, signal: AbortSignal) => Promise<Blob | undefined>
+
 export const { use: useData, provider: DataProvider } = createSimpleContext({
   name: "Data",
   init: (props: {
@@ -62,6 +65,7 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
     turnDiff?: TurnDiffSource
     onNavigateToSession?: NavigateToSessionFn
     onSessionHref?: SessionHrefFn
+    readAttachmentMedia?: ReadAttachmentMediaFn
   }) => {
     return {
       get store() {
@@ -78,6 +82,7 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
       shellRunning: props.shellRunning,
       shellOutput: props.shellOutput,
       turnDiff: props.turnDiff,
+      readAttachmentMedia: props.readAttachmentMedia,
     }
   },
 })

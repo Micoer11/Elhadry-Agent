@@ -12,15 +12,17 @@ import { createStore, produce } from "solid-js/store"
 
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
+import { useGlobal } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
 import { formatServerError } from "@/runtime/server/errors"
 import { type FormState, headerRow, modelRow, validateCustomProvider } from "./form"
-import { CustomManagedProviderIcon } from "@/providers/models/provider-group"
+import { Mark } from "@elhadry/ui/logo"
 
 export function CustomProviderForm(props: { autofocus?: boolean; directory?: string } = {}) {
   const dialog = useDialog()
   const data = useData()
   const serverSDK = useServerSDK()
+  const global = useGlobal()
   const language = useLanguage()
   // Settings opens this form outside any Location provider; an omitted ref means the server default.
   const ref = () => (props.directory ? { directory: props.directory } : undefined)
@@ -221,6 +223,10 @@ export function CustomProviderForm(props: { autofocus?: boolean; directory?: str
         data.location.provider.sync(target),
         data.location.model.sync(target),
       ]).catch(() => undefined)
+      // Enable every model of the new custom provider instead of relying on a manual toggle.
+      global.models.show(
+        Object.keys(result.config.models ?? {}).map((modelID) => ({ providerID: result.providerID, modelID })),
+      )
 
       return result
     },
@@ -253,7 +259,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; directory?: str
   return (
     <div class="flex flex-col gap-5 overflow-y-auto px-2.5 pb-3 max-h-[60vh]">
       <div class="flex items-center gap-4 px-2.5">
-        <CustomManagedProviderIcon class="size-5 shrink-0" />
+        <Mark class="size-5 shrink-0" />
         <div class="text-16-medium text-text-strong">{language.t("provider.custom.title")}</div>
       </div>
 

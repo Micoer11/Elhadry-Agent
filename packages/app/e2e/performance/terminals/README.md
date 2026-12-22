@@ -27,8 +27,9 @@ converts the app's 10,000-line setting to bytes at its initial 80-column width;
 resizing reduces the effective row capacity. The report records actual retained
 rows and the first retained fixture record rather than assuming 10,000 rows. Completion
 requires the final marker in Ghostty and completion of its write callbacks, not
-just WebSocket delivery. Teardown requires Home readiness and the final serialized
-snapshot. Input, focus, resizing, and native process survival are checked.
+just WebSocket delivery. Teardown requires new-session readiness and the final
+serialized snapshot. Input, focus, resizing, and native process survival are
+checked.
 
 `probe.ts` is included only by this benchmark build. It observes actual writes,
 renderer calls, and serialization. Chrome `TaskDuration` measures renderer task

@@ -9,7 +9,7 @@ import { sessionHref } from "@/shell/routes/session"
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { useTabs, type Tab } from "@/shell/tabs/tabs"
-import { readLocalImage } from "@/runtime/server/image"
+import { readLocalImage, readLocalMedia } from "@/runtime/server/image"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 import { createTurnDiffCache } from "@/session/timeline/turn-diffs"
@@ -32,6 +32,12 @@ export function SessionUIProvider(
     const dir = directory()
 
     return (path, signal) => readLocalImage(serverSDK.api, dir, path, signal)
+  })
+
+  const readAttachmentMedia = createMemo(() => {
+    const dir = directory()
+
+    return (path: string, signal: AbortSignal) => readLocalMedia(serverSDK.api, dir, path, signal)
   })
 
   const href = (sessionID: string) => sessionHref(props.server, sessionID)
@@ -112,6 +118,7 @@ export function SessionUIProvider(
       }}
       onNavigateToSession={navigateToSession}
       onSessionHref={href}
+      readAttachmentMedia={readAttachmentMedia()}
     >
       <MarkdownProvider readImage={readImage()} openSession={openReferencedSession}>
         <LocalProvider>{props.children}</LocalProvider>

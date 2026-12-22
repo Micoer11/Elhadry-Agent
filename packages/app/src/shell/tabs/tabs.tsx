@@ -573,24 +573,6 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
           }),
         )
       },
-      toggleHome(input: { home: boolean; current?: Tab }) {
-        if (input.home) {
-          const tab = store.find((tab) => tabKey(tab) === recentKey())
-
-          if (tab) navigateTab(tab)
-
-          return
-        }
-
-        if (input.current) {
-          setRecentKey(tabKey(input.current))
-          navigate("/")
-
-          return
-        }
-
-        navigate("/")
-      },
       state<T>(tab: Tab, name: string, init: () => T) {
         return memory.ensure(tabKey(tab), name, init)
       },
@@ -639,6 +621,17 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
       },
     }
 
-    return { ...actions, store, info, closed, ready, infoReady, recentReady, closedReady, regionsReady }
+    return {
+      ...actions,
+      store,
+      info,
+      closed,
+      ready,
+      infoReady,
+      recentReady,
+      closedReady,
+      regionsReady,
+      recentKey,
+    }
   },
 })

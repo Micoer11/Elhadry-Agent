@@ -112,6 +112,9 @@ export function PanelTrigger(props: {
           value={props.value}
           id={props.tab.dom?.tab}
           aria-controls={props.active ? props.tab.dom?.panel : undefined}
+          onMiddleClick={props.tab.closable === false ? undefined : () => props.onClose(props.value)}
+          closeButton={close()}
+          hideCloseButton
         >
           {content()}
         </Tabs.Trigger>

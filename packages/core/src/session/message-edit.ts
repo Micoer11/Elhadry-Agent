@@ -7,6 +7,7 @@ import { Bus } from "../bus.js"
 import { Database } from "../database/database.js"
 import { MessageNotFoundError } from "./error.js"
 import { SessionEvent } from "./event.js"
+import { SessionMessageAttachments } from "./message-attachments.js"
 import type { SessionSchema } from "./schema.js"
 import { SessionMessageTable } from "./sql.js"
 
@@ -41,11 +42,17 @@ export const removeTurn = Effect.fn("SessionMessageEdit.removeTurn")(function* (
   yield* bus.publish(SessionEvent.MessageRemoved, { sessionID: input.sessionID, messageIDs })
 })
 
-/** Drop attachments from one user message without touching its text, the reply, or the rest of the turn. */
+const validIndexes = (input: ReadonlyArray<number>, length: number) =>
+  Array.from(new Set(input))
+    .filter((index) => Number.isInteger(index) && index >= 0 && index < length)
+    .sort((a, b) => a - b)
+
+/** Drop attachments and path references from one user message without touching its text, reply, or the turn. */
 export const removeFiles = Effect.fn("SessionMessageEdit.removeFiles")(function* (input: {
   sessionID: SessionSchema.ID
   messageID: SessionMessage.ID
   indexes: ReadonlyArray<number>
+  references?: ReadonlyArray<number>
 }) {
   const db = (yield* Database.Service).db
   const bus = yield* Bus.Service
@@ -57,15 +64,16 @@ export const removeFiles = Effect.fn("SessionMessageEdit.removeFiles")(function*
     .pipe(Effect.orDie)
   if (!row) return yield* new MessageNotFoundError(input)
   if (row.type !== "user") return
-  const files = (row.data as { files?: ReadonlyArray<unknown> }).files
-  if (!files || files.length === 0) return
-  const indexes = Array.from(new Set(input.indexes))
-    .filter((index) => Number.isInteger(index) && index >= 0 && index < files.length)
-    .sort((a, b) => a - b)
-  if (indexes.length === 0) return
+  const data = row.data as { files?: ReadonlyArray<unknown>; metadata?: Record<string, unknown> }
+  const files = data.files ?? []
+  const references = SessionMessageAttachments.attachmentReferences(data.metadata)
+  const indexes = validIndexes(input.indexes, files.length)
+  const referenceIndexes = validIndexes(input.references ?? [], references.length)
+  if (indexes.length === 0 && referenceIndexes.length === 0) return
   yield* bus.publish(SessionEvent.MessageFilesRemoved, {
     sessionID: input.sessionID,
     messageID: input.messageID,
     indexes,
+    ...(referenceIndexes.length > 0 ? { references: referenceIndexes } : {}),
   })
 })

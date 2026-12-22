@@ -10,6 +10,7 @@ import { Model } from "@elhadry/schema/model"
 import { SessionEvent } from "./event.js"
 import { SessionMessage } from "./message.js"
 import { SessionMessageUpdater } from "./message-updater.js"
+import { SessionMessageAttachments } from "./message-attachments.js"
 import { SessionInbox } from "./inbox.js"
 import { InstructionState } from "./instruction-state.js"
 import { SessionBlob } from "./blob.js"
@@ -522,7 +523,10 @@ const projectMessagesRemoved = Effect.fnUntraced(function* (
     .pipe(Effect.orDie)
 })
 
-/** Rewrites one user message without the dropped files and releases the blobs it no longer references. */
+/**
+ * Rewrites one user message without the dropped files and path references, releasing the blobs it no longer
+ * references. Dropped references also lose their model-facing `Attached file` lines from the stored text.
+ */
 const projectMessageFilesRemoved = Effect.fnUntraced(function* (
   db: DatabaseService,
   event: typeof SessionEvent.MessageFilesRemoved.Type,
@@ -535,11 +539,50 @@ const projectMessageFilesRemoved = Effect.fnUntraced(function* (
     )
     .get()
     .pipe(Effect.orDie)
-  if (!row || !("files" in row.data) || !row.data.files) return
-  const drop = new Set(event.data.indexes)
-  const files = row.data.files.filter((_, index) => !drop.has(index))
-  if (files.length === row.data.files.length) return
-  const data = { ...row.data, files }
+  if (!row || row.type !== "user") return
+  type StoredUserData = {
+    text?: string
+    files?: ReadonlyArray<unknown>
+    metadata?: Record<string, unknown>
+  }
+  const current = row.data as StoredUserData
+  let next = current
+  let changed = false
+
+  const dropFiles = new Set(event.data.indexes)
+  if (current.files && dropFiles.size > 0) {
+    const files = current.files.filter((_, index) => !dropFiles.has(index))
+    if (files.length !== current.files.length) {
+      next = { ...next, files }
+      changed = true
+    }
+  }
+
+  const dropReferences = new Set(event.data.references ?? [])
+  const references = SessionMessageAttachments.attachmentReferences(next.metadata)
+  if (dropReferences.size > 0 && references.length > 0) {
+    const removed = references.filter((_, index) => dropReferences.has(index))
+    if (removed.length > 0) {
+      const kept = references.filter((_, index) => !dropReferences.has(index))
+      const paths = removed.flatMap((reference) => {
+        const path = SessionMessageAttachments.attachmentReferencePath(reference)
+        return path === undefined ? [] : [path]
+      })
+      const displayText = typeof next.metadata?.displayText === "string" ? next.metadata.displayText : undefined
+      next = {
+        ...next,
+        metadata: { ...next.metadata, attachments: kept },
+        text:
+          typeof next.text === "string"
+            ? SessionMessageAttachments.stripAttachmentReferenceLines(next.text, displayText, paths)
+            : next.text,
+      }
+      changed = true
+    }
+  }
+
+  if (!changed) return
+  const data = next as typeof row.data
   yield* db
     .update(SessionMessageTable)
     .set({ data })

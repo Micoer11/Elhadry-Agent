@@ -20,6 +20,11 @@ export interface WriteInput {
   readonly data: Uint8Array
 }
 
+export interface MakeDirectoryInput {
+  /** Absolute, or relative to the location directory. */
+  readonly path: string
+}
+
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("FileSystem.NotFoundError", {
   path: RelativePath,
 }) {}
@@ -101,6 +106,8 @@ export interface Interface {
   readonly find: (input: FindInput) => Effect.Effect<Entry[]>
   /** Writes a file at an absolute path or one relative to the location; not confined to it. */
   readonly write: (input: WriteInput) => Effect.Effect<Write>
+  /** Creates a directory at an absolute path or one relative to the location, including missing parents. */
+  readonly makeDirectory: (input: MakeDirectoryInput) => Effect.Effect<Write>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@elhadry/FileSystem") {}
@@ -202,6 +209,11 @@ const baseLayer = Layer.effect(
       write: Effect.fn("FileSystem.write")(function* (input) {
         const target = path.resolve(location.directory, input.path)
         yield* fs.writeWithDirs(target, input.data).pipe(Effect.orDie)
+        return Write.make({ path: AbsolutePath.make(target) })
+      }),
+      makeDirectory: Effect.fn("FileSystem.makeDirectory")(function* (input) {
+        const target = path.resolve(location.directory, input.path)
+        yield* fs.makeDirectory(target, { recursive: true }).pipe(Effect.orDie)
         return Write.make({ path: AbsolutePath.make(target) })
       }),
     })

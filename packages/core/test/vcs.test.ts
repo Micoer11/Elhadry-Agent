@@ -129,7 +129,98 @@ describe("Vcs", () => {
         expect(yield* vcs.status()).toEqual([])
         expect(yield* vcs.diff("working")).toEqual([])
         expect(yield* vcs.diff("branch")).toEqual([])
+        expect(yield* vcs.revert().pipe(Effect.flip)).toMatchObject({
+          _tag: "Vcs.RevertError",
+          message: "No version control is active for this location",
+        })
       }).pipe(provide(directory)),
+    ),
+  )
+
+  it.live("reverts selected files and all uncommitted changes through Git", () =>
+    withGit((directory) =>
+      Effect.gen(function* () {
+        yield* Effect.promise(async () => {
+          await fs.writeFile(path.join(directory, "a.txt"), "one\n")
+          await fs.writeFile(path.join(directory, "b.txt"), "two\n")
+          await fs.writeFile(path.join(directory, "gone.txt"), "bye\n")
+          await commitAll(directory, "initial")
+          await fs.writeFile(path.join(directory, "a.txt"), "changed\n")
+          await fs.writeFile(path.join(directory, "b.txt"), "changed too\n")
+          await fs.rm(path.join(directory, "gone.txt"))
+          await fs.writeFile(path.join(directory, "new.txt"), "new\n")
+          await fs.mkdir(path.join(directory, "folder"), { recursive: true })
+          await fs.writeFile(path.join(directory, "folder/nested.txt"), "nested\n")
+          await $`git add folder/nested.txt`.cwd(directory).quiet()
+        })
+
+        const vcs = yield* Vcs.Service
+        yield* vcs.revert({ files: ["a.txt", "new.txt"] })
+        expect(yield* Effect.promise(() => fs.readFile(path.join(directory, "a.txt"), "utf8"))).toBe("one\n")
+        expect(yield* Effect.promise(() => fs.readFile(path.join(directory, "b.txt"), "utf8"))).toBe("changed too\n")
+        expect(yield* Effect.promise(() => Bun.file(path.join(directory, "new.txt")).exists())).toBeFalse()
+        expect((yield* vcs.status()).map((item) => item.file)).toEqual([
+          "b.txt",
+          "folder/nested.txt",
+          "gone.txt",
+        ])
+
+        yield* vcs.revert()
+        expect(yield* vcs.status()).toEqual([])
+        expect(yield* Effect.promise(() => fs.readFile(path.join(directory, "b.txt"), "utf8"))).toBe("two\n")
+        expect(yield* Effect.promise(() => fs.readFile(path.join(directory, "gone.txt"), "utf8"))).toBe("bye\n")
+        expect(yield* Effect.promise(() => Bun.file(path.join(directory, "folder/nested.txt")).exists())).toBeFalse()
+        expect(yield* Effect.promise(() => Bun.file(path.join(directory, "folder")).exists())).toBeFalse()
+      }),
+    ),
+  )
+
+  it.live("rejects invalid or unchanged revert paths and repositories without a commit", () =>
+    withGit((directory) =>
+      Effect.gen(function* () {
+        const vcs = yield* Vcs.Service
+        expect(yield* vcs.revert({ files: ["../outside.txt"] }).pipe(Effect.flip)).toMatchObject({
+          _tag: "Vcs.RevertError",
+        })
+        yield* Effect.promise(async () => {
+          await fs.writeFile(path.join(directory, "file.txt"), "one\n")
+          await commitAll(directory, "initial")
+          await fs.writeFile(path.join(directory, "other.txt"), "other\n")
+        })
+        expect(yield* vcs.revert({ files: ["file.txt"] }).pipe(Effect.flip)).toMatchObject({
+          _tag: "Vcs.RevertError",
+        })
+        expect(yield* vcs.revert({ files: [] }).pipe(Effect.flip)).toMatchObject({
+          _tag: "Vcs.RevertError",
+        })
+      }),
+    ),
+  )
+
+  it.live("reverts changes inside scoped directories only", () =>
+    withGit(
+      (directory) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(async () => {
+            await fs.mkdir(path.join(directory, "sub"), { recursive: true })
+            await fs.writeFile(path.join(directory, "root.txt"), "root\n")
+            await fs.writeFile(path.join(directory, "sub/inside.txt"), "inside\n")
+            await commitAll(directory, "initial")
+            await fs.writeFile(path.join(directory, "root.txt"), "changed\n")
+            await fs.writeFile(path.join(directory, "sub/inside.txt"), "changed\n")
+            await fs.writeFile(path.join(directory, "sub/new.txt"), "new\n")
+          })
+          const vcs = yield* Vcs.Service
+          expect((yield* vcs.revert({ files: ["root.txt"] }).pipe(Effect.flip)).message).toContain(
+            "No uncommitted changes",
+          )
+          yield* vcs.revert()
+          expect(yield* vcs.status()).toEqual([])
+          expect(yield* Effect.promise(() => fs.readFile(path.join(directory, "root.txt"), "utf8"))).toBe("changed\n")
+          expect(yield* Effect.promise(() => fs.readFile(path.join(directory, "sub/inside.txt"), "utf8"))).toBe("inside\n")
+          expect(yield* Effect.promise(() => Bun.file(path.join(directory, "sub/new.txt")).exists())).toBeFalse()
+        }),
+      { scope: "sub" },
     ),
   )
 

@@ -5,7 +5,8 @@ import { pathKey } from "@/workspaces/path-key"
 import { useServerHealth } from "@/runtime/server/health"
 import { createServerSdkContext } from "./client"
 import { createServerSyncContext } from "./sync"
-import { createData, createSessionRetention } from "@elhadry/client/solid"
+import { createData, createSessionRetention, type LocationCatalogSnapshot } from "@elhadry/client/solid"
+import { produce, unwrap } from "solid-js/store"
 import type { ServerScope } from "@/runtime/server/scope"
 import { createPermissionAutoApprover } from "@/session/requests/auto-approve"
 import { createServerNotificationState } from "@/shell/notifications/notification"
@@ -14,14 +15,16 @@ import { useCurrentRoute } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { createDesktopData } from "./data"
-import { ModelState } from "./persistence"
+import { CatalogState, ModelState } from "./persistence"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 import { formatServerError } from "./errors"
 import { useSettings } from "@/settings/model"
 import { timelinePreset } from "@elhadry/session-ui/timeline/detail"
-import type { SessionInfo } from "@elhadry/client/promise"
+import type { ModelInfo, ProviderInfo, SessionInfo } from "@elhadry/client/promise"
 import { resolveProjectForSession, resolveSessionDetailsProject } from "@/shell/layout/helpers"
+
+const CATALOG_LOCATIONS = 5
 
 export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext({
   name: "Global",
@@ -175,6 +178,41 @@ function createServerController(
   const connKey = ServerConnection.key(conn)
   const sdk = createServerSdkContext(conn, scope)
 
+  // The last provider and model catalogs this server listed, so reopening paints models before the refresh lands.
+  const [catalog, setCatalog, , catalogReady] = persisted(
+    Persist.serverGlobal(scope, "model-catalog"),
+    CatalogState,
+    { entries: {} },
+  )
+
+  const pendingCatalog = new Map<string, LocationCatalogSnapshot>()
+
+  function writeCatalog(snapshot: LocationCatalogSnapshot) {
+    const directory = snapshot.location.directory
+
+    if (!directory || !catalogReady()) return
+    const key = pathKey(directory)
+    const provider = snapshot.provider ? unwrap(snapshot.provider) : undefined
+    const model = snapshot.model ? unwrap(snapshot.model) : undefined
+    setCatalog(
+      produce((state) => {
+        const previous = state.entries[key]
+        state.entries[key] = {
+          directory,
+          provider: provider ?? previous?.provider ?? [],
+          model: model ?? previous?.model ?? [],
+          updated: Date.now(),
+        }
+        const keys = Object.keys(state.entries)
+
+        if (keys.length <= CATALOG_LOCATIONS) return
+        keys.sort((a, b) => (state.entries[a]?.updated ?? 0) - (state.entries[b]?.updated ?? 0))
+
+        for (const stale of keys.slice(0, keys.length - CATALOG_LOCATIONS)) delete state.entries[stale]
+      }),
+    )
+  }
+
   const source = createData({
     api: () => sdk.api,
     initialMessageLimit: () => (timelinePreset(settings.general.timelineDetail())?.id === "compact" ? 40 : 20),
@@ -184,6 +222,17 @@ function createServerController(
     },
     connection: sdk.connection,
     directory: "",
+    onLocationCatalog(snapshot) {
+      if (!snapshot.location.directory) return
+
+      if (!catalogReady()) {
+        pendingCatalog.set(pathKey(snapshot.location.directory), snapshot)
+
+        return
+      }
+
+      writeCatalog(snapshot)
+    },
     onError(error) {
       showToast({
         variant: "error",
@@ -191,6 +240,33 @@ function createServerController(
         description: formatServerError(error, language.t),
       })
     },
+  })
+
+  function seedCatalog() {
+    for (const entry of Object.values(catalog.entries)) {
+      untrack(() => {
+        // SAFETY: persisted catalog entries are decoded by CatalogState, so unwrap only strips Solid's store proxy.
+        const provider = unwrap(entry.provider) as ProviderInfo[]
+        // SAFETY: persisted catalog entries are decoded by CatalogState, so unwrap only strips Solid's store proxy.
+        const model = unwrap(entry.model) as ModelInfo[]
+
+        source.location.seedCatalog({ directory: entry.directory }, { provider, model })
+      })
+    }
+  }
+
+  // Paint saved catalogs as soon as they hydrate; fresh server reads replace them in the background.
+  if (catalogReady()) seedCatalog()
+  createEffect(() => {
+    if (!catalogReady()) return
+    seedCatalog()
+  })
+  createEffect(() => {
+    if (!catalogReady() || pendingCatalog.size === 0) return
+    const queued = [...pendingCatalog.values()]
+    pendingCatalog.clear()
+
+    for (const snapshot of queued) writeCatalog(snapshot)
   })
 
   const data = createDesktopData({

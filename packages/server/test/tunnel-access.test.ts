@@ -81,8 +81,12 @@ it.live("accepts one password per link through the tunnel", () =>
     expect(yield* status(SECOND_HOST, "1111")).toBe(401)
     expect(yield* status(FIRST_HOST, SERVER_PASSWORD)).toBe(401)
     expect(yield* status(FIRST_HOST)).toBe(401)
-    // The app on this machine keeps using the server credential; a link's password is not an extra local key.
+    // An embedded handler has no transport peer to prove a request is local, so it always asks for a credential.
+    expect(yield* status("127.0.0.1:4096")).toBe(401)
     expect(yield* status("127.0.0.1:4096", SERVER_PASSWORD)).toBe(200)
     expect(yield* status("127.0.0.1:4096", "1111")).toBe(401)
+    // Another machine still has to prove it knows the server password.
+    expect(yield* status("lan.example:4096")).toBe(401)
+    expect(yield* status("lan.example:4096", SERVER_PASSWORD)).toBe(200)
   }),
 )

@@ -72,6 +72,7 @@ export const api: ElectronAPI = {
       image ? { ...image, buffer: toArrayBuffer(image.buffer) } : null,
     ),
   writeClipboardText: (text) => invoke("FilesWriteClipboardText", { text }),
+  transcribeAudio: (audio, language) => invoke("FilesTranscribeAudio", { audio: new Uint8Array(audio), language }),
   getWindowFocused: () => invoke("WindowGetFocused"),
   getWindowFullscreen: () => invoke("WindowGetFullscreen"),
   onWindowFullscreenChanged: (cb) => listen("WindowFullscreenChanged", (event) => cb(event.fullscreen)),

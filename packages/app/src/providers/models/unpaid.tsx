@@ -12,6 +12,7 @@ import { useIntegrations } from "@/providers/catalog/integrations"
 import { decode64 } from "@/runtime/persistence/base64"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ModelTooltip } from "./tooltip"
+import { modelLockKey } from "./lock"
 
 type ModelState = ModelSelection
 
@@ -61,7 +62,7 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
 
       if (!listEl) return
-      const buttons = Array.from(listEl.querySelectorAll<HTMLButtonElement>("button"))
+      const buttons = Array.from(listEl.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"))
 
       if (buttons.length === 0) return
       const index = buttons.findIndex((button) => button === document.activeElement)
@@ -95,38 +96,63 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
               </div>
             </div>
             <For each={freeModels()}>
-              {(item) => (
-                <Tooltip
-                  class="w-full"
-                  placement="left-start"
-                  gutter={6}
-                  openDelay={0}
-                  contentStyle={{ "font-family": "var(--v2-font-family-sans)" }}
-                  value={
-                    <ModelTooltip
-                      model={{ ...item, name: displayModelName(item.name) }}
-                      latest={item.latest}
-                      free={isFreeModel(item)}
-                      v2
-                    />
-                  }
-                >
-                  <button
-                    type="button"
-                    class="flex w-full scroll-my-3.5 flex-row items-center gap-1.5 rounded-md px-3 py-2 text-left text-[13px] font-[530] leading-5 tracking-[-0.04px] text-v2-text-text-base [font-family:var(--v2-font-family-sans)] [font-variation-settings:'slnt'_0] hover:bg-v2-overlay-simple-overlay-hover focus:bg-v2-overlay-simple-overlay-hover focus:outline-none"
-                    onClick={() => selectModel(item)}
+              {(item) => {
+                const lock = () => model.lockReason?.(item.provider.id)
+
+                const lockTitle = () => {
+                  const reason = lock()
+
+                  return reason ? language.t(modelLockKey(reason)) : undefined
+                }
+
+                return (
+                  <Tooltip
+                    class="w-full"
+                    placement="left-start"
+                    gutter={6}
+                    openDelay={0}
+                    contentStyle={{ "font-family": "var(--v2-font-family-sans)" }}
+                    value={
+                      <ModelTooltip
+                        model={{ ...item, name: displayModelName(item.name) }}
+                        latest={item.latest}
+                        free={isFreeModel(item)}
+                        v2
+                      />
+                    }
                   >
-                    <span class="min-w-0 truncate">{displayModelName(item.name)}</span>
-                    <Badge class="shrink-0">{language.t("model.tag.free")}</Badge>
-                    <Show when={item.latest}>
-                      <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>
-                    </Show>
-                    <Show when={currentKey() === modelKey(item)}>
-                      <Icon name="check" class="ml-auto size-4 shrink-0 text-v2-icon-icon-base" />
-                    </Show>
-                  </button>
-                </Tooltip>
-              )}
+                    <button
+                      type="button"
+                      disabled={!!lock()}
+                      aria-disabled={lock() ? "true" : undefined}
+                      title={lockTitle()}
+                      class={`flex w-full scroll-my-3.5 flex-row items-center gap-1.5 rounded-md px-3 py-2 text-left text-[13px] font-[530] leading-5 tracking-[-0.04px] text-v2-text-text-base [font-family:var(--v2-font-family-sans)] [font-variation-settings:'slnt'_0] focus:outline-none ${
+                        lock()
+                          ? "cursor-not-allowed opacity-60"
+                          : "hover:bg-v2-overlay-simple-overlay-hover focus:bg-v2-overlay-simple-overlay-hover"
+                      }`}
+                      onClick={() => {
+                        if (lock()) return
+                        selectModel(item)
+                      }}
+                    >
+                      <span class="min-w-0 truncate">{displayModelName(item.name)}</span>
+                      <Show when={lock()}>
+                        <Badge class="shrink-0" title={lockTitle()}>
+                          {language.t("model.lock.badge")}
+                        </Badge>
+                      </Show>
+                      <Badge class="shrink-0">{language.t("model.tag.free")}</Badge>
+                      <Show when={item.latest}>
+                        <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>
+                      </Show>
+                      <Show when={currentKey() === modelKey(item)}>
+                        <Icon name="check" class="ml-auto size-4 shrink-0 text-v2-icon-icon-base" />
+                      </Show>
+                    </button>
+                  </Tooltip>
+                )
+              }}
             </For>
           </div>
 

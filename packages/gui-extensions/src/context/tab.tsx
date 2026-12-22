@@ -1,10 +1,7 @@
-import { createMemo, on, onCleanup, For, Show } from "solid-js"
-import type { JSX } from "solid-js"
+import { createMemo, createSignal, on, onCleanup, For, Show } from "solid-js"
 import { checksum } from "@elhadry/util/encode"
 import { Icon } from "@elhadry/ui/icon"
 import { Button } from "@elhadry/ui/button"
-import { Accordion } from "@elhadry/ui/accordion"
-import { StickyAccordionHeader } from "@elhadry/ui/sticky-accordion-header"
 import { ScrollView } from "@elhadry/ui/scroll-view"
 import { showToast } from "@elhadry/ui/toast"
 import { useI18n } from "@elhadry/ui/context/i18n"
@@ -16,15 +13,6 @@ import { createKeyed, useExtension, type MountedSession } from "../sdk"
 import { catalogModel, syncCatalog } from "./catalog"
 import { fetchSessionExport, sessionExportFilename } from "./export"
 import { createSessionContextFormatter } from "./format"
-
-function Stat(props: { label: string; value: JSX.Element }) {
-  return (
-    <div class="flex flex-col gap-1">
-      <div class="text-12-regular text-text-weak">{props.label}</div>
-      <div class="text-12-medium text-text-strong">{props.value}</div>
-    </div>
-  )
-}
 
 function RawMessageContent(props: { message: SessionMessageInfo; onRendered: () => void }) {
   const file = createMemo(() => {
@@ -53,27 +41,35 @@ function RawMessage(props: {
   onRendered: () => void
   time: (value: number | undefined) => string
 }) {
+  const [open, setOpen] = createSignal(false)
+
   return (
-    <Accordion.Item value={props.message.id}>
-      <StickyAccordionHeader>
-        <Accordion.Trigger>
-          <div class="flex items-center justify-between gap-2 w-full">
-            <div class="min-w-0 truncate">
-              {props.message.type} <span class="text-text-base">• {props.message.id}</span>
-            </div>
-            <div class="flex items-center gap-3">
-              <div class="shrink-0 text-12-regular text-text-weak">{props.time(props.message.time.created)}</div>
-              <Icon name="chevron-grabber-vertical" size="small" class="shrink-0 text-text-weak" />
-            </div>
-          </div>
-        </Accordion.Trigger>
-      </StickyAccordionHeader>
-      <Accordion.Content class="bg-background-base">
-        <div class="p-3">
+    <div class="ctx-raw-item" data-open={open() ? "" : undefined}>
+      <button
+        type="button"
+        class="ctx-raw-trigger"
+        aria-expanded={open()}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span class="ctx-raw-role" data-role={props.message.type}>
+          {props.message.type}
+        </span>
+        <span class="ctx-raw-main">
+          <span class="ctx-raw-id">
+            <bdi dir="ltr">{props.message.id}</bdi>
+          </span>
+          <span class="ctx-raw-time">
+            <bdi dir="auto">{props.time(props.message.time.created)}</bdi>
+          </span>
+        </span>
+        <Icon name="chevron-down" size="small" class="ctx-raw-chevron" />
+      </button>
+      <Show when={open()}>
+        <div class="ctx-raw-body">
           <RawMessageContent message={props.message} onRendered={props.onRendered} />
         </div>
-      </Accordion.Content>
-    </Accordion.Item>
+      </Show>
+    </div>
   )
 }
 
@@ -163,44 +159,21 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     return trimmed
   })
 
-  const providerLabel = createMemo(() => {
-    const c = context()
+  const sessionTitle = () => info()?.title ?? (props.session.id || "—")
 
-    if (!c) return "—"
+  const providerLabel = createMemo(() => context()?.providerLabel ?? "—")
 
-    return c.providerLabel
-  })
+  const modelLabel = createMemo(() => context()?.modelLabel ?? "—")
 
-  const modelLabel = createMemo(() => {
-    const c = context()
+  const usageNow = () => {
+    const value = context()?.usage
 
-    if (!c) return "—"
+    if (value === undefined || value === null || Number.isNaN(value)) return 0
 
-    return c.modelLabel
-  })
+    return Math.min(100, Math.max(0, value))
+  }
 
-  const stats = [
-    { label: "stats.session", value: () => info()?.title ?? (props.session.id || "—") },
-    { label: "stats.messages", value: () => counts().all.toLocaleString(i18n.locale()) },
-    { label: "stats.provider", value: providerLabel },
-    { label: "stats.model", value: modelLabel },
-    { label: "stats.limit", value: () => formatter().number(context()?.limit) },
-    { label: "stats.totalTokens", value: () => formatter().number(context()?.total) },
-    { label: "stats.usage", value: () => formatter().percent(context()?.usage) },
-    { label: "stats.inputTokens", value: () => formatter().number(context()?.input) },
-    { label: "stats.outputTokens", value: () => formatter().number(context()?.tokens.output) },
-    { label: "stats.reasoningTokens", value: () => formatter().number(context()?.tokens.reasoning) },
-    {
-      label: "stats.cacheTokens",
-      value: () =>
-        `${formatter().number(context()?.tokens.cache.read)} / ${formatter().number(context()?.tokens.cache.write)}`,
-    },
-    { label: "stats.userMessages", value: () => counts().user.toLocaleString(i18n.locale()) },
-    { label: "stats.assistantMessages", value: () => counts().assistant.toLocaleString(i18n.locale()) },
-    { label: "stats.totalCost", value: cost },
-    { label: "stats.sessionCreated", value: () => formatter().time(info()?.time.created) },
-    { label: "stats.lastActivity", value: () => formatter().time(context()?.message.time.created) },
-  ] satisfies { label: string; value: () => JSX.Element }[]
+  const usageWidth = () => `${usageNow()}%`
 
   const exportSession = async () => {
     const sessionID = props.session.id
@@ -290,41 +263,175 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       }}
       onScroll={handleScroll}
     >
-      <div data-slot="session-usage-content" class="px-4 pt-4 pb-6 flex flex-col gap-6 md:px-6 md:pb-10 md:gap-10">
-        <div class="grid grid-cols-1 @[32rem]:grid-cols-2 gap-4">
-          <For each={stats}>{(stat) => <Stat label={ctx.t(stat.label)} value={stat.value()} />}</For>
-        </div>
+      <div
+        data-slot="session-usage-content"
+        class="ctx-panel px-4 pt-4 pb-6 flex flex-col gap-4 md:px-6 md:pb-10"
+      >
+        <section class="ctx-card">
+          <header class="ctx-card-header">
+            <h3 class="ctx-card-title">{ctx.t("stats.session")}</h3>
+            <Button
+              size="small"
+              variant="outline"
+              icon="download"
+              class="ctx-export"
+              onClick={() => void exportSession()}
+            >
+              {ctx.t("export.session")}
+            </Button>
+          </header>
+          <div class="ctx-session-head">
+            <div class="ctx-session-name" dir="auto">
+              {sessionTitle()}
+            </div>
+            <Show when={props.session.id}>
+              {(id) => (
+                <div class="ctx-session-id">
+                  <bdi dir="ltr">{id()}</bdi>
+                </div>
+              )}
+            </Show>
+          </div>
+          <div class="ctx-route">
+            <div class="ctx-route-item">
+              <span class="ctx-route-label">{ctx.t("stats.provider")}</span>
+              <span class="ctx-route-value" dir="auto">
+                {providerLabel()}
+              </span>
+            </div>
+            <div class="ctx-route-item">
+              <span class="ctx-route-label">{ctx.t("stats.model")}</span>
+              <span class="ctx-route-value">
+                <bdi dir="ltr">{modelLabel()}</bdi>
+              </span>
+            </div>
+          </div>
+          <dl class="ctx-fact-grid">
+            <div class="ctx-fact-tile">
+              <dt>{ctx.t("stats.messages")}</dt>
+              <dd>{counts().all.toLocaleString(i18n.locale())}</dd>
+            </div>
+            <div class="ctx-fact-tile">
+              <dt>{ctx.t("stats.totalCost")}</dt>
+              <dd>
+                <bdi dir="ltr">{cost()}</bdi>
+              </dd>
+            </div>
+            <div class="ctx-fact-tile">
+              <dt>{ctx.t("stats.userMessages")}</dt>
+              <dd>{counts().user.toLocaleString(i18n.locale())}</dd>
+            </div>
+            <div class="ctx-fact-tile">
+              <dt>{ctx.t("stats.assistantMessages")}</dt>
+              <dd>{counts().assistant.toLocaleString(i18n.locale())}</dd>
+            </div>
+          </dl>
+          <dl class="ctx-time-rows">
+            <div class="ctx-time-row">
+              <dt>{ctx.t("stats.sessionCreated")}</dt>
+              <dd>
+                <bdi dir="auto">{formatter().time(info()?.time.created)}</bdi>
+              </dd>
+            </div>
+            <div class="ctx-time-row">
+              <dt>{ctx.t("stats.lastActivity")}</dt>
+              <dd>
+                <bdi dir="auto">{formatter().time(context()?.message.time.created)}</bdi>
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="ctx-card">
+          <header class="ctx-card-header">
+            <h3 class="ctx-card-title">{ctx.t("usage.usage")}</h3>
+            <span class="ctx-card-meta">
+              {ctx.t("stats.limit")} <bdi dir="auto">{formatter().number(context()?.limit)}</bdi>
+            </span>
+          </header>
+          <div class="ctx-usage-head">
+            <div class="ctx-usage-block">
+              <span class="ctx-usage-label">{ctx.t("stats.totalTokens")}</span>
+              <span class="ctx-usage-value">
+                <bdi dir="ltr">{formatter().number(context()?.total)}</bdi>
+              </span>
+            </div>
+            <div class="ctx-usage-block ctx-usage-block--end">
+              <span class="ctx-usage-label">{ctx.t("stats.usage")}</span>
+              <span class="ctx-usage-percent">
+                <bdi dir="ltr">{formatter().percent(context()?.usage)}</bdi>
+              </span>
+            </div>
+          </div>
+          <div
+            class="ctx-meter"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={usageNow()}
+            aria-label={ctx.t("stats.usage")}
+          >
+            <div class="ctx-meter-fill" style={{ width: usageWidth() }} />
+          </div>
+          <dl class="ctx-token-grid">
+            <div class="ctx-token">
+              <dt>{ctx.t("stats.inputTokens")}</dt>
+              <dd>
+                <bdi dir="ltr">{formatter().number(context()?.input)}</bdi>
+              </dd>
+            </div>
+            <div class="ctx-token">
+              <dt>{ctx.t("stats.outputTokens")}</dt>
+              <dd>
+                <bdi dir="ltr">{formatter().number(context()?.tokens.output)}</bdi>
+              </dd>
+            </div>
+            <div class="ctx-token">
+              <dt>{ctx.t("stats.reasoningTokens")}</dt>
+              <dd>
+                <bdi dir="ltr">{formatter().number(context()?.tokens.reasoning)}</bdi>
+              </dd>
+            </div>
+            <div class="ctx-token ctx-token--wide">
+              <dt>{ctx.t("stats.cacheTokens")}</dt>
+              <dd>
+                <bdi dir="ltr">
+                  {formatter().number(context()?.tokens.cache.read)} / {formatter().number(context()?.tokens.cache.write)}
+                </bdi>
+              </dd>
+            </div>
+          </dl>
+        </section>
 
         <Show when={systemPrompt()}>
           {(prompt) => (
-            <div class="flex flex-col gap-2">
-              <div class="text-12-regular text-text-weak">{ctx.t("systemPrompt.title")}</div>
-              <div class="border border-border-base rounded-md bg-surface-base px-3 py-2">
+            <section class="ctx-card">
+              <header class="ctx-card-header">
+                <h3 class="ctx-card-title">{ctx.t("systemPrompt.title")}</h3>
+              </header>
+              <div class="ctx-prompt">
                 <Markdown text={prompt()} class="text-12-regular" />
               </div>
-            </div>
+            </section>
           )}
         </Show>
 
-        <div class="flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <div class="text-12-regular text-text-weak">{ctx.t("rawMessages.title")}</div>
-            <Button
-              size="small"
-              variant="ghost"
-              class="gap-1.5 px-2 text-text-weak hover:text-text-base"
-              onClick={exportSession}
-            >
-              <Icon name="download" size="small" />
-              <span>{ctx.t("export.session")}</span>
-            </Button>
-          </div>
-          <Accordion multiple>
-            <For each={messages()}>
-              {(message) => <RawMessage message={message} onRendered={restoreScroll} time={formatter().time} />}
-            </For>
-          </Accordion>
-        </div>
+        <section class="ctx-card">
+          <header class="ctx-card-header">
+            <h3 class="ctx-card-title">{ctx.t("rawMessages.title")}</h3>
+            <span class="ctx-count">{messages().length.toLocaleString(i18n.locale())}</span>
+          </header>
+          <Show
+            when={messages().length > 0}
+            fallback={<div class="ctx-raw-empty">{ctx.t("rawMessages.empty")}</div>}
+          >
+            <div class="ctx-raw-list">
+              <For each={messages()}>
+                {(message) => <RawMessage message={message} onRendered={restoreScroll} time={formatter().time} />}
+              </For>
+            </div>
+          </Show>
+        </section>
       </div>
     </ScrollView>
   )

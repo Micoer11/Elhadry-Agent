@@ -436,6 +436,18 @@ export function createComposerEditor(input: {
       input.onEditor?.(element)
     },
     restoreFocus,
+    addText(content: string) {
+      if (!content) return
+      draft.addText(content)
+
+      if (state.mode !== "shell") restoreFocus(draft.state.cursor ?? promptLength(draft.state.prompt))
+    },
+    prefill(text: string) {
+      dispatch({ type: "mode.normal" })
+      draft.setPrompt([{ type: "text", content: text, start: 0, end: text.length }], text.length)
+      dispatch({ type: "input.changed", value: text, persist: true })
+      restoreFocus(text.length)
+    },
     onInput(value: string, prompt?: ComposerPersistedState["prompt"], cursor?: number) {
       if (prompt) draft.setPrompt(prompt, cursor)
 

@@ -61,6 +61,7 @@ const modelSelection = {
   current: () => storyComposerModel,
   recent: () => [storyComposerModel],
   list: () => [storyComposerModel],
+  refreshCatalog: async () => true,
   cycle() {},
   set() {},
   visible: () => true,

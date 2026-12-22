@@ -72,13 +72,13 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   // The file the selected side tab shows; other tabs have no line selection.
   const activeFile = () => actions.region.selected()?.tab.file
 
-  // Pinned tabs stay open, and hidden side-panel tabs do not claim Close Tab while the region is collapsed.
+  // Hidden side-panel tabs do not claim Close Tab while the region is collapsed; a tab opts out with closable: false.
   const closableTab = () => {
     if (!actions.session.layout.view().side.opened()) return
 
     const entry = actions.region.selected()
 
-    return entry && !entry.tab.pinned ? entry.key : undefined
+    return entry && entry.tab.closable !== false ? entry.key : undefined
   }
 
   const cycleSideTabs = () => actions.session.layout.view().side.opened() && actions.region.keys().length > 1

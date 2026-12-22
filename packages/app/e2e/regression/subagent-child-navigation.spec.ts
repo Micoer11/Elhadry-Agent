@@ -116,16 +116,13 @@ test("navigates from a running subagent card and hides background controls in th
   await expect(hint).toHaveCount(0)
 })
 
-test("opens a directly linked nested subagent in its root session tab", async ({ page }) => {
+test("opens a directly linked nested subagent with its ancestor lineage", async ({ page }) => {
   await setup(page, undefined, 1)
   await page.goto(sessionHref(grandchildID), { waitUntil: "domcontentloaded" })
 
   await expect(page.locator('[data-slot="session-title-parent"]')).toHaveText(childTitle)
   await expect(page.locator('[data-slot="session-title-child"]')).toHaveText(grandchildTitle)
-  const tabs = page.locator('[data-slot="titlebar-tabs"] [data-titlebar-tab-slot]')
-  await expect(tabs.locator(`a[href="${sessionHref(grandchildID)}"]`)).toHaveCount(1)
-  await expect(tabs).toHaveCount(1)
-  await expect(tabs.locator('[data-slot="tab-title"]')).toHaveText(parentTitle)
+  await expect(page.locator('[data-slot="titlebar-tabs"]')).toHaveCount(0)
 })
 
 test("shows the full ancestor path and navigates to an earlier subagent", async ({ page }) => {
@@ -141,7 +138,6 @@ test("shows the full ancestor path and navigates to an earlier subagent", async 
   await header.getByRole("button", { name: childTitle, exact: true }).click()
   await expect(page).toHaveURL(sessionHref(childID))
   await expect(page.locator("[data-session-title]").getByRole("heading", { name: childTitle })).toBeVisible()
-  await expect(page.locator('[data-slot="titlebar-tabs"] [data-titlebar-tab-slot]')).toHaveCount(1)
 })
 
 test("keeps the active nested session visible in a narrow desktop header", async ({ page }) => {
@@ -220,7 +216,7 @@ test("keeps the parent visible while the child session resolves", async ({ page 
   await expectSessionTitle(page, taskDescription)
 })
 
-test("keeps the parent tab selected while a loaded child session resolves", async ({ page }) => {
+test("keeps the parent lineage while a loaded child session resolves", async ({ page }) => {
   await setup(page)
   await openChildFromParent(page)
   await expectSessionTitle(page, taskDescription)
@@ -238,25 +234,19 @@ test("keeps the parent tab selected while a loaded child session resolves", asyn
     },
   )
 
-  const parentTab = page.locator("[data-titlebar-tab-slot]", {
-    has: page.locator('[data-slot="tab-title"]', { hasText: parentTitle }),
-  })
+  const usedAgents = page.getByRole("button", { name: "Used 1 Agent", exact: true })
+  const childLink = page.locator(`a[href="${sessionHref(childID)}"]`)
+  await expect(usedAgents).toBeVisible()
 
-  await page.locator(`a[href="${sessionHref(childID)}"]`).click()
-  await Promise.all([requested.promise, expect(page).toHaveURL(sessionHref(childID))])
+  if (!(await childLink.isVisible())) await usedAgents.click()
+  await expect(childLink).toBeVisible()
+  await childLink.click()
   await Promise.all([
-    expect(parentTab).toHaveAttribute("data-active", "true"),
+    requested.promise,
+    expect(page).toHaveURL(sessionHref(childID)),
     expect(page.locator('[data-slot="session-title-parent"]')).toHaveText(parentTitle),
   ]).finally(() => release.resolve())
   await expectSessionTitle(page, taskDescription)
-
-  const home = page.getByRole("button", { name: "Home" })
-  await home.click()
-  await expect(page).toHaveURL("/")
-  const childTab = page.locator(`[data-slot="titlebar-tabs"] a[href="${sessionHref(childID)}"]`)
-  await expect(childTab).toHaveCount(1)
-  await childTab.click()
-  await Promise.all([expect(page).toHaveURL(sessionHref(childID)), expectSessionTitle(page, taskDescription)])
 })
 
 test("shows the not found fallback when the viewed session is deleted", async ({ page }) => {
@@ -299,7 +289,7 @@ test.describe("session ID links", () => {
       .filter({ has: page.locator("code") })
       .press("Enter")
     await expectPath(page, sessionHref(target))
-    await expect(page.locator(`[data-titlebar-tab-link][href$="/session/${target}"]`)).toContainText("Linked session")
+    await expectSessionTitle(page, "Linked session")
   })
 
   test("does not navigate to an ID that is absent from the current server", async ({ page }) => {

@@ -16,7 +16,7 @@ Run the desktop development startup benchmark from the repository root:
 bun run bench:devex
 ```
 
-It runs five serial samples of the exact `bun dev:desktop` command. Each sample uses a fresh desktop profile, database, service configuration, service registration, and service process; the desktop selects an isolated ephemeral loopback endpoint. It removes desktop build output and the desktop Vite cache before every run; dependencies, Bun's package cache, and Electron remain installed. The harness stops only that sample's service; it does not stop or change the elected global Elhadry Agent service. The measured endpoint is a visible Home page whose empty-state controls pass Playwright actionability checks. The command's Electron installation check remains inside the measured interval.
+It runs five serial samples of the exact `bun dev:desktop` command. Each sample uses a fresh desktop profile, database, service configuration, service registration, and service process; the desktop selects an isolated ephemeral loopback endpoint. It removes desktop build output and the desktop Vite cache before every run; dependencies, Bun's package cache, and Electron remain installed. The harness stops only that sample's service; it does not stop or change the elected global Elhadry Agent service. The measured endpoint is the visible app shell whose sidebar and primary controls pass Playwright actionability checks. The command's Electron installation check remains inside the measured interval.
 
 Set `DESKTOP_STARTUP_RUNS` only for focused diagnostics:
 
@@ -24,7 +24,7 @@ Set `DESKTOP_STARTUP_RUNS` only for focused diagnostics:
 DESKTOP_STARTUP_RUNS=1 bun run bench:devex
 ```
 
-Set `ELHADRY_PERFORMANCE_TRACE_DIR` to capture the renderer's CDP trace from attachment through actionable Home:
+Set `ELHADRY_PERFORMANCE_TRACE_DIR` to capture the renderer's CDP trace from attachment through an actionable app shell:
 
 ```sh
 DESKTOP_STARTUP_RUNS=1 ELHADRY_PERFORMANCE_TRACE_DIR=/tmp/elhadry-desktop-traces bun run bench:devex
@@ -40,8 +40,8 @@ bun run test:bench
 The suite contains:
 
 - cold and hot session-tab timing
-- home-session click timing split between content and titlebar-tab paint
-- single-session tab close timing through stable home restoration
+- sidebar and project-row new-session entry timing split between editor, model, and project milestones, plus cold session opening from the sidebar
+- single-session terminal close timing through a ready new-session draft
 - cached session repaint and mutation tracing
 - large-session search scan, first-result reveal, and highlight stabilization
 - streaming timeline throughput, RAF-gap, long-task, geometry, and remount diagnostics
@@ -93,9 +93,7 @@ bunx playwright test --config e2e/performance/playwright.config.ts \
   timeline/session-tab-switch-benchmark.spec.ts --repeat-each=20 --retries=0
 ```
 
-**The tab-switch fixture returns full history, not normal pagination.** Measure cold API navigation, Home-row opening, and restored-but-unvisited tabs separately with normal pagination. Do not combine these entry paths or compare different transports and machine-load periods as one experiment.
-
-`inactive-tab-prefetch-benchmark.spec.ts` restores eight tabs with normal 20-message pages (44 parts and 139,257 response bytes per page). It gates heavy responses independently until every tab's attention callback has run, then measures selection with ready answer Markdown and bottom anchoring. A separate case closes an inactive tab before releasing the responses. The fixture reports speculative transcript/inbox reads, request concurrency, response bytes, and activation latency. Set `ELHADRY_PERFORMANCE_MEMORY=1` only in separate retention runs; those force GC before selection and must not be mixed into clean timing results. The scope is the production browser renderer, not total desktop memory. Live background events and eviction of previously visited transcripts are separate workloads.
+**The tab-switch fixture returns full history, not normal pagination.** Measure cold API navigation, sidebar session opening, and restored-but-unvisited tabs separately with normal pagination. Do not combine these entry paths or compare different transports and machine-load periods as one experiment.
 
 Keep one-off reports, recorded results, and traces outside git, in the ignored `e2e/performance/results/` directory or an external artifact directory. Preserve raw observations locally and publish anonymized summaries and charts in the PR description, not as committed experiment files.
 
@@ -107,7 +105,7 @@ bun run bench:tabs
 
 This runs only the tab-switch benchmark against the production build with 20 serial repetitions and no retries. It prints the median (mean of the two middle values for even sample counts) and nearest-rank p95 for `firstCorrectObservedMs` and `stableObservedMs` per scenario. Only records whose benchmark and Playwright statuses are passed and whose two metrics are finite enter the summary. Test and record statuses, missing records, and excluded samples are reported separately.
 
-For fresh entry paths, run `bun run bench:entry` from `packages/app`. It uses the same production, serial-repetition, and reporting defaults. The cases open an empty draft from the actual Home button, create a draft with the titlebar plus from an active session, and open a cold paginated session from Home. Draft readiness requires a focused editable composer, the expected model, project control, and new tab; typing and absence of backend mutations are checked afterward. Session readiness requires the latest group, ready answer Markdown, and bottom anchoring. These cases are separate from cached tab remounts.
+For fresh entry paths, run `bun run bench:entry` from `packages/app`. It uses the same production, serial-repetition, and reporting defaults. The cases open an empty draft from the sidebar New session button, create a draft from a project row's New session button in an active session, and open a cold paginated session from the sidebar. Draft readiness requires a focused editable composer, the expected model, and the project control; typing and absence of backend mutations are checked afterward. Session readiness requires the latest group, ready answer Markdown, bottom anchoring, and the active sidebar row. These cases are separate from cached tab remounts.
 
 For milestone charts, rerun frozen builds with one workload and counterbalanced serial order. Do not connect historical medians from different transports, preparation, or machine-load periods. Show samples or ranges, name the checkpoints accurately, and distinguish experimental build snapshots from Git commits.
 

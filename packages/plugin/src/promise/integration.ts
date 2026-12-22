@@ -5,7 +5,7 @@ import { Credential } from "@elhadry/schema/credential"
 import { Form } from "@elhadry/schema/form"
 import type { Transform } from "./registration.js"
 
-type IntegrationRef = { id: string; name: string }
+type IntegrationRef = { id: string; name: string; metadata?: Record<string, unknown> }
 
 export interface IntegrationOAuthMethod {
   readonly id: string

@@ -10,7 +10,7 @@ import { formatServerError } from "@/runtime/server/errors"
 import { showToast } from "@/shell/notifications/toast"
 import { MCP_CATALOG, type McpCatalogEntry } from "./catalog"
 import { persistConnection } from "./config"
-import { applyOverlay, recordAdded, recordRemoved } from "./overlay"
+import { applyOverlay, catalogConfig, recordAdded, recordRemoved } from "./overlay"
 
 type Global = ReturnType<typeof useGlobal>
 
@@ -87,25 +87,41 @@ export function useConnectionsController(input: { global: Global; layout: Layout
 
   const catalogEntry = (name: string) => MCP_CATALOG.find((entry) => entry.id === name)
 
-  const linked = createMemo<ConnectionEntry[]>(() =>
-    state.linked.map((server) => ({ server, catalog: catalogEntry(server.name) })),
-  )
+  // Catalog order is intentional (preinstalled first, then popularity), so linked cards follow it too.
+  const catalogOrder = createMemo(() => new Map(MCP_CATALOG.map((entry, index) => [entry.id, index])))
+
+  const linked = createMemo<ConnectionEntry[]>(() => {
+    const order = catalogOrder()
+
+    return [...state.linked]
+      .sort(
+        (left, right) =>
+          (order.get(left.name) ?? Number.MAX_SAFE_INTEGER) - (order.get(right.name) ?? Number.MAX_SAFE_INTEGER),
+      )
+      .map((server) => ({ server, catalog: catalogEntry(server.name) }))
+  })
 
   const linkedNames = createMemo(() => new Set(state.linked.map((server) => server.name)))
 
   const matches = (query: string, values: ReadonlyArray<string | undefined>) =>
     values.some((value) => value?.toLowerCase().includes(query))
 
+  // Preinstalled entries stay at the top of Available even while they are linked, so they never
+  // disappear from the first screen; the card shows their live status instead of an Add button.
+  const catalogList = createMemo(() =>
+    MCP_CATALOG.filter((entry) => entry.preinstalled || !linkedNames().has(entry.id)),
+  )
+
   const available = createMemo(() => {
     const query = search().trim().toLowerCase()
-    const list = MCP_CATALOG.filter((entry) => !linkedNames().has(entry.id))
+    const list = catalogList()
 
     if (!query) return list
 
     return list.filter((entry) => matches(query, [entry.name, entry.id, entry.description]))
   })
 
-  const availableCount = createMemo(() => MCP_CATALOG.filter((entry) => !linkedNames().has(entry.id)).length)
+  const availableCount = createMemo(() => catalogList().length)
 
   const linkedCount = createMemo(() => linked().length)
 
@@ -205,7 +221,7 @@ export function useConnectionsController(input: { global: Global; layout: Layout
     try {
       // New servers start disabled so adding never waits on a network handshake and the first
       // explicit connect can start the OAuth flow instead of silently reporting "connected".
-      const config: McpServerConfig = { type: "remote", url: entry.url, disabled: true }
+      const config = catalogConfig(entry, true)
       await runtimeAdd(entry.id, config)
       recordAdded(entry.id, config)
       await persist({ [entry.id]: config })
@@ -347,7 +363,8 @@ export function useConnectionsController(input: { global: Global; layout: Layout
     const entry = catalogEntry(name)
     const value = token.trim()
 
-    if (!current || !directory || !entry) throw new Error(input.language.t("connections.loadFailed"))
+    if (!current || !directory || !entry?.url) throw new Error(input.language.t("connections.loadFailed"))
+
     if (!value) throw new Error(input.language.t("connections.github.tokenRequired"))
 
     setState("busy", name, true)
@@ -359,6 +376,7 @@ export function useConnectionsController(input: { global: Global; layout: Layout
         headers: { Authorization: `Bearer ${value}` },
         disabled: true,
       }
+
       await current.sdk.api.mcp.add({ server: name, config, location: { directory } })
       recordAdded(name, config)
       await persist({ [name]: config })
@@ -366,6 +384,7 @@ export function useConnectionsController(input: { global: Global; layout: Layout
       await persistConnection(current.sdk, name, true)
       await load(true)
       const server = (await current.sdk.api.mcp.list({ location: { directory } })).data.find((item) => item.name === name)
+
       if (server && (server.status.status === "needs_auth" || server.status.status === "failed"))
         throw new Error(input.language.t("connections.github.failed"))
     } catch (error) {

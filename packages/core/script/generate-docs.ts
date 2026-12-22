@@ -26,45 +26,37 @@ function walk(directory: string): string[] {
   })
 }
 
-// The upstream guides describe a different product layout. This app keeps the behaviour under its
-// own names and paths, so rewrite everything the model could copy verbatim. Real identifiers
-// (package names, environment variables, and schema URLs) stay as they are.
-const protectedTokens = [
-  ["opencode.ai", "\u0000URL\u0000"],
-  ["OPENCODE_", "\u0000ENV\u0000"],
-  ["opencode-ai", "\u0000PKGAI2\u0000"],
-] as const
-
-function rewrite(text: string) {
-  let result = text
-  for (const [from, to] of protectedTokens) result = result.split(from).join(to)
-  result = result
+// The upstream guides describe a different product name and paths. This app keeps the
+// behaviour under its own names and paths, so rewrite everything the model could copy verbatim.
+function renameIdentifiers(text: string) {
+  return text
+    .replace(/opencode\.ai/gi, "elhadry.ai")
+    .replace(/OPENCODE_/g, "ELHADRY_")
+    .replace(/opencode-ai/gi, "elhadry-ai")
     .replace(/\.opencode\//g, ".elhadry/")
     .replace(/\.config\/opencode/g, ".config/elhadry")
     .replace(/opencode\.jsonc/g, "elhadry.jsonc")
     .replace(/opencode\.json/g, "elhadry.json")
-    // The Console provider keeps its real integration ID, so model references stay `opencode/<model>`.
-    .replace(/opencode\//g, "\u0000PROVIDER\u0000")
-    .replace(/\bopencode\b/g, "elhadry")
-    .replace(/\bopencode_/g, "elhadry_")
-    .replace(/\u0000PROVIDER\u0000/g, "opencode/")
-  for (const [from, to] of protectedTokens) result = result.split(to).join(from)
-  return stripDocLinks(renameProduct(result))
+    .replace(/opencode\//g, "elhadry/")
+    .replace(/opencode_/g, "elhadry_")
 }
 
-// Product names in prose. Fenced and inline code keep real identifiers such as the `OpenCode` client
-// class, so examples stay correct while the surrounding text describes this app.
-function renameProduct(text: string) {
-  return text
+function rewrite(text: string) {
+  const result = renameIdentifiers(text)
     .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
     .map((part) => {
-      if (part.startsWith("`")) return part
+      if (part.startsWith("`")) {
+        return part.replace(/OpenCode/g, "Elhadry").replace(/opencode/g, "elhadry").replace(/OPENCODE/g, "ELHADRY")
+      }
       return part
-        .replace(/\bOpenCode Console\b/g, "\u0000CONSOLE\u0000")
+        .replace(/\bOpenCode Console\b/g, "Elhadry Agent Console")
         .replace(/\bOpenCode\b/g, "Elhadry Agent")
-        .replace(/\u0000CONSOLE\u0000/g, "OpenCode Console")
+        .replace(/OpenCode/g, "Elhadry Agent")
+        .replace(/opencode/g, "elhadry")
+        .replace(/OPENCODE/g, "ELHADRY")
     })
     .join("")
+  return stripDocLinks(result)
 }
 
 // The guides must not send the model to the documentation website: the same content ships here, and

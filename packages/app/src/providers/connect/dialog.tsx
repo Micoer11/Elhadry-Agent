@@ -44,7 +44,6 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { Schema } from "effect"
 import {
   CONSOLE_PROVIDERS,
-  consoleIntegration,
   createProviderConnectionController,
   providerFormDefaults,
   type ProviderConnectMethod,
@@ -241,7 +240,7 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
   // Providers the server already reports as connected are listed first: they are what the user has,
   // and everything below is a catalog to add from.
   const connected = createMemo(() => new Set(providers.connected().map((provider) => provider.id)))
-  const featured = ["anthropic", "openai", "google", "openrouter", "nous", "vercel"]
+  const featured = ["anthropic", "openai", "google", "openrouter", "deepseek-account", "nous", "vercel"]
   const custom = () => ({ id: CUSTOM_ID, name: language.t("dialog.provider.custom.label") })
 
   const all = createMemo(() => {
@@ -426,7 +425,7 @@ function ProviderConnection(props: {
   const providers = useProviders(directory)
   const integrations = useIntegrations(directory)
   const accountActions = useProviderAccountActions(directory)
-  const integrationID = consoleIntegration(props.provider)
+  const integrationID = props.provider
   const isConsole = CONSOLE_PROVIDERS.has(props.provider)
   const remote = isConsole && authServerName(sdk.server) !== undefined
 
@@ -470,9 +469,6 @@ function ProviderConnection(props: {
 
   const controller = createProviderConnectionController({
     provider: () => integrationID,
-    // A Go service-account key still belongs to the `opencode-go` integration (zen/go/v1),
-    // exactly as before; only the sign-in is shared with the Console.
-    keyProvider: () => props.provider,
     directory,
     manual: () => isConsole || (!!props.accounts && accounts().length > 0),
     prepare: isConsole ? prepareConsoleCatalog : undefined,
@@ -1208,9 +1204,8 @@ function ProviderConnection(props: {
   const addAccount = () => {
     setState({ adding: true, direct: false, confirming: undefined })
 
-    // Go signs in through the Console, which would add a Console account, so Go adds a key instead.
-    const index =
-      props.provider === "opencode-go" ? keyIndex() : !isConsole && controller.methods().length === 1 ? 0 : -1
+    // Provider convention first; Go signs in on its own integration like any other provider.
+    const index = !isConsole && controller.methods().length === 1 ? 0 : -1
 
     if (index === -1) return
     setState("direct", true)

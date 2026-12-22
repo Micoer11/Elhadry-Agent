@@ -259,11 +259,7 @@ export function createSessionTimelineRowRenderer(input: {
 
               return key
             }}
-            reasoningDefaultOpen={
-              input.timelineDetail
-                ? input.timelineDetail().thinking.details === "expanded"
-                : input.reasoningMode() === "full"
-            }
+            reasoningDefaultOpen={false}
             reasoningOpen={(id) => input.disclosure.value(id)}
             onReasoningOpenChange={(id, open) => input.disclosure.set(id, open)}
             toolDefaultOpen={(tool) => (input.timelineDetail ? contentDefaultOpen(tool) : false)}
@@ -970,15 +966,8 @@ export function createSessionTimelineRowRenderer(input: {
                     id={current().ref.partID}
                     content={content()}
                     streaming
-                    defaultOpen={
-                      input.timelineDetail
-                        ? input.timelineDetail().thinking.details === "expanded"
-                        : input.reasoningMode() === "full"
-                    }
-                    open={
-                      input.disclosure.value(current().ref.partID) ??
-                      (input.timelineDetail ? input.timelineDetail().thinking.details === "expanded" : undefined)
-                    }
+                    // Reasoning stays collapsed by default, including while streaming, until the user expands it.
+                    open={input.disclosure.value(current().ref.partID) ?? false}
                     onOpenChange={(open) => input.disclosure.set(current().ref.partID, open)}
                     onContentRendered={onSizeChange}
                   />

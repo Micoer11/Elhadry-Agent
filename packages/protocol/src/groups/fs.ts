@@ -21,6 +21,14 @@ const WriteQuery = Schema.Struct({
   }),
 })
 
+const MakeDirectoryQuery = Schema.Struct({
+  ...LocationQuery.fields,
+  path: Schema.String.annotate({
+    description:
+      "An absolute path or a path relative to the requested location. Missing parent directories are created.",
+  }),
+})
+
 const WatchPayload = Schema.Struct({
   path: Schema.String.annotate({ description: "A file or directory path relative to the requested location." }),
   type: Schema.Literals(["file", "directory"]).pipe(Schema.optional).annotate({
@@ -96,6 +104,21 @@ export const FileSystemGroup = HttpApiGroup.make("server.fs")
           summary: "Write file",
           description:
             "Write the raw request body to an absolute path or a path relative to the requested location, creating parent directories, and return the resolved absolute path. Unlike read, the target is not confined to the location. Experimental: may change without compatibility guarantees.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("fs.mkdir", "/api/experimental/fs/mkdir", {
+      query: MakeDirectoryQuery,
+      success: Location.response(FileSystem.Write),
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.fs.mkdir",
+          summary: "Create directory",
+          description:
+            "Create a directory at an absolute path or a path relative to the requested location, including missing parent directories, and return the resolved absolute path. Experimental: may change without compatibility guarantees.",
         }),
       ),
   )

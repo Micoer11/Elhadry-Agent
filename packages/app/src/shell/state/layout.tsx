@@ -40,7 +40,7 @@ export type TabRegions = {
 }
 
 export type LayoutRoute =
-  | { type: "home" }
+  | { type: "root" }
   | { type: "settings" }
   | { type: "schedules" }
   | { type: "connections" }
@@ -51,7 +51,7 @@ export type LayoutRoute =
 export const currentRoute = (pathname: string, search: string): LayoutRoute => {
   const parts = pathname.split("/").filter(Boolean)
 
-  if (parts.length === 0) return { type: "home" }
+  if (parts.length === 0) return { type: "root" }
 
   if (parts[0] === "settings") return { type: "settings" }
 
@@ -64,7 +64,7 @@ export const currentRoute = (pathname: string, search: string): LayoutRoute => {
   if (parts[0] === "new-session") {
     const draftID = new URLSearchParams(search).get("draftId")
 
-    if (!draftID) return { type: "home" }
+    if (!draftID) return { type: "root" }
 
     return { type: "draft", draftID }
   }
@@ -220,9 +220,6 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
       sessionTabPreview: {},
     })
 
-    // Opening Home with its shortcut focuses session search, so typing filters immediately.
-    let homeSearchFocus = false
-
     // Names of other session-scoped stores, e.g. extension storage, so pruning drops them with the layout state.
     const [scoped, setScoped, , scopedReady] = persisted(
       Persist.global("layout.scoped"),
@@ -363,17 +360,6 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         selection: createMemo(() => store.home.selection),
         setSelection(selection: HomeProjectSelection) {
           setStore("home", "selection", reconcile(selection))
-        },
-        searchFocus: {
-          request() {
-            homeSearchFocus = true
-          },
-          take() {
-            const requested = homeSearchFocus
-            homeSearchFocus = false
-
-            return requested
-          },
         },
       },
       sessionState: {

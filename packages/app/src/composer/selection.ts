@@ -10,6 +10,10 @@ import { useModels } from "@/providers/models/models"
 import { cycleModelVariant, getConfiguredAgentVariant, resolveModelVariant } from "@/providers/models/variant"
 import { useComposerState } from "./persistence"
 import { useConfiguredModel } from "@/providers/models/configured"
+import { useLanguage } from "@/runtime/i18n/language"
+import { showToast } from "@/shell/notifications/toast"
+import { modelLockKey } from "@/providers/models/lock"
+import { pickDefaultModel } from "@/providers/models/default"
 
 export function createComposerControls(input: { model?: ModelSelection } = {}) {
   const local = useLocal()
@@ -46,6 +50,7 @@ export function createComposerModelSelection(input: {
   const local = useLocal()
   const prompt = useComposerState()
   const configuredModel = useConfiguredModel()
+  const language = useLanguage()
   const data = useData()
   const [remembered, setRemembered] = createStore<Record<string, ModelKey | undefined>>({})
   createEffect(
@@ -70,20 +75,22 @@ export function createComposerModelSelection(input: {
     return !!provider?.models[model.modelID] && connected().has(model.providerID)
   }
 
-  const recent = () => models.recent.list().find(valid)
+  const lockReason = (providerID: string | undefined) => local.model.lockReason?.(providerID)
+
+  const recent = () => models.recent.list().find((item) => valid(item) && !lockReason(item.providerID))
 
   const fallback = () =>
-    providers.connected().flatMap((provider) => {
-      const modelID = Object.values(provider.models)[0]?.id
-
-      return modelID ? [{ providerID: provider.id, modelID }] : []
-    })[0]
+    pickDefaultModel({
+      providers: providers.connected(),
+      models: data.location.model.list({ directory: sdk().directory }),
+      usable: (model) => valid(model) && !lockReason(model.providerID) && models.visible(model),
+    })
 
   const current = () => {
     if (!configuredModel.ready()) return
 
     const key = [prompt.model.current(), input.agent()?.model, configuredModel(), recent(), fallback()].find(
-      (item): item is ModelKey => !!item && valid(item),
+      (item): item is ModelKey => !!item && valid(item) && !lockReason(item.providerID),
     )
 
     return key ? models.find(key) : undefined
@@ -92,6 +99,7 @@ export function createComposerModelSelection(input: {
   const recentModels = createMemo(() =>
     models.recent
       .list()
+      .filter((item) => valid(item) && !lockReason(item.providerID))
       .map(models.find)
       .filter((item): item is NonNullable<typeof item> => !!item),
   )
@@ -101,12 +109,14 @@ export function createComposerModelSelection(input: {
     remembered: () => Object.fromEntries(Object.entries(remembered).map(([name, model]) => [name, { model }])),
     ready: Object.assign(() => models.ready() && configuredModel.ready(), { promise: models.ready.promise }),
     current,
+    lockReason,
     auto: {
       current: () => local.model.auto.current(),
       set: local.model.auto.set,
     },
     recent: recentModels,
     list: models.list,
+    refreshCatalog: local.model.refreshCatalog,
     cycle(direction: 1 | -1) {
       const items = recentModels()
       const item = current()
@@ -125,10 +135,18 @@ export function createComposerModelSelection(input: {
       batch(() => {
         const blocked = item && !valid(item)
 
+        if (blocked) return
+
+        const lock = item ? lockReason(item.providerID) : undefined
+
+        if (lock) {
+          showToast({ title: language.t(modelLockKey(lock)), variant: "error" })
+
+          return
+        }
+
         // Picking one model by hand leaves Auto; only Auto switches models on its own.
         const leaveAuto = item && local.model.auto.current()
-
-        if (blocked) return
 
         if (leaveAuto) local.model.auto.set(false)
 
@@ -168,7 +186,7 @@ export function createComposerModelSelection(input: {
       selected() {
         const model = prompt.model.current()
 
-        return model && valid(model) ? model.variant : undefined
+        return model && valid(model) && !lockReason(model.providerID) ? model.variant : undefined
       },
       current() {
         const model = current()
